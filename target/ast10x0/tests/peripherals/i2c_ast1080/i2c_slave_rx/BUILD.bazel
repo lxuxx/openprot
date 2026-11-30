@@ -1,0 +1,46 @@
+# Licensed under the Apache-2.0 license
+# SPDX-License-Identifier: Apache-2.0
+
+load("@pigweed//pw_build:binary_tools.bzl", "pw_elf_to_bin")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+load("//target/ast10x0:defs.bzl", "TARGET_COMPATIBLE_WITH")
+
+LINKER = "//target/ast10x0/tests/peripherals/ast1080_bare_metal:runtime.ld"
+
+[
+    rust_binary(
+        name = name + ".elf",
+        srcs = [source, "setup.rs"],
+        crate_root = source,
+        crate_name = name,
+        edition = "2024",
+        compile_data = [LINKER],
+        rustc_flags = [
+            "-Cpanic=abort",
+            "-Copt-level=s",
+            "-Clink-arg=-T$(location " + LINKER + ")",
+        ],
+        target_compatible_with = TARGET_COMPATIBLE_WITH,
+        deps = [
+            "//hal/blocking",
+            "//target/ast10x0/peripherals:i2c_ast1080",
+            "//target/ast10x0/peripherals:scu_ast1080_pinctrl",
+            "//target/ast10x0/tests/peripherals/ast1080_bare_metal:runtime",
+            "@ast1080_pac",
+        ],
+    )
+    for name, source in [
+        ("i2c_slave_rx", "target.rs"),
+        ("master", "master_target.rs"),
+    ]
+]
+
+[
+    pw_elf_to_bin(
+        name = name,
+        bin_out = name + ".bin",
+        elf_input = ":" + name + ".elf",
+        target_compatible_with = TARGET_COMPATIBLE_WITH,
+    )
+    for name in ["i2c_slave_rx", "master"]
+]
