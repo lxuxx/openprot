@@ -140,6 +140,39 @@ paste! {
     gen_pin_pairs!(SCU408, 0x408, 30);
     gen_pin_pairs!(SCU408, 0x408, 31);
 
+    gen_pin_pairs!(SCU40C, 0x40C, 0);
+    gen_pin_pairs!(SCU40C, 0x40C, 1);
+    gen_pin_pairs!(SCU40C, 0x40C, 2);
+    gen_pin_pairs!(SCU40C, 0x40C, 3);
+    gen_pin_pairs!(SCU40C, 0x40C, 4);
+    gen_pin_pairs!(SCU40C, 0x40C, 5);
+    gen_pin_pairs!(SCU40C, 0x40C, 6);
+    gen_pin_pairs!(SCU40C, 0x40C, 7);
+    gen_pin_pairs!(SCU40C, 0x40C, 8);
+    gen_pin_pairs!(SCU40C, 0x40C, 9);
+    gen_pin_pairs!(SCU40C, 0x40C, 10);
+    gen_pin_pairs!(SCU40C, 0x40C, 11);
+    gen_pin_pairs!(SCU40C, 0x40C, 12);
+    gen_pin_pairs!(SCU40C, 0x40C, 13);
+    gen_pin_pairs!(SCU40C, 0x40C, 14);
+    gen_pin_pairs!(SCU40C, 0x40C, 15);
+    gen_pin_pairs!(SCU40C, 0x40C, 16);
+    gen_pin_pairs!(SCU40C, 0x40C, 17);
+    gen_pin_pairs!(SCU40C, 0x40C, 18);
+    gen_pin_pairs!(SCU40C, 0x40C, 19);
+    gen_pin_pairs!(SCU40C, 0x40C, 20);
+    gen_pin_pairs!(SCU40C, 0x40C, 21);
+    gen_pin_pairs!(SCU40C, 0x40C, 22);
+    gen_pin_pairs!(SCU40C, 0x40C, 23);
+    gen_pin_pairs!(SCU40C, 0x40C, 24);
+    gen_pin_pairs!(SCU40C, 0x40C, 25);
+    gen_pin_pairs!(SCU40C, 0x40C, 26);
+    gen_pin_pairs!(SCU40C, 0x40C, 27);
+    gen_pin_pairs!(SCU40C, 0x40C, 28);
+    gen_pin_pairs!(SCU40C, 0x40C, 29);
+    gen_pin_pairs!(SCU40C, 0x40C, 30);
+    gen_pin_pairs!(SCU40C, 0x40C, 31);
+
     gen_pin_pairs!(SCU410, 0x410, 0);
     gen_pin_pairs!(SCU410, 0x410, 1);
     gen_pin_pairs!(SCU410, 0x410, 2);
@@ -730,6 +763,16 @@ pub const PINCTRL_I2C2: &[PinctrlPin] = &[
     CLR_PIN_SCU408_22,
     CLR_PIN_SCU408_21,
     PIN_SCU408_20,
+];
+
+/// I2C4 pin group: SCL4/SDA4 mux selection on SCU408[18:16]/SCU408[22:20].
+pub const PINCTRL_I2C4: &[PinctrlPin] = &[
+    CLR_PIN_SCU40C_2,
+    CLR_PIN_SCU40C_1,
+    PIN_SCU40C_0,
+    CLR_PIN_SCU40C_6,
+    CLR_PIN_SCU40C_5,
+    PIN_SCU40C_4,
 ];
 
 /// GPIOA pin groups: GPIO mux selection.

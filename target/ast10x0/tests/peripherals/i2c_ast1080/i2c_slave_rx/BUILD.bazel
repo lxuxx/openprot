@@ -10,11 +10,14 @@ LINKER = "//target/ast10x0/tests/peripherals/ast1080_bare_metal:runtime.ld"
 [
     rust_binary(
         name = name + ".elf",
-        srcs = [source, "setup.rs"],
-        crate_root = source,
-        crate_name = name,
-        edition = "2024",
+        srcs = [
+            source,
+            "setup.rs",
+        ],
         compile_data = [LINKER],
+        crate_name = name,
+        crate_root = source,
+        edition = "2024",
         rustc_flags = [
             "-Cpanic=abort",
             "-Copt-level=s",
@@ -42,5 +45,8 @@ LINKER = "//target/ast10x0/tests/peripherals/ast1080_bare_metal:runtime.ld"
         elf_input = ":" + name + ".elf",
         target_compatible_with = TARGET_COMPATIBLE_WITH,
     )
-    for name in ["i2c_slave_rx", "master"]
+    for name in [
+        "i2c_slave_rx",
+        "master",
+    ]
 ]

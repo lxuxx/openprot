@@ -16,7 +16,11 @@ impl Controller {
     /// Create a new controller instance
     #[must_use]
     pub const fn new(id: u8) -> Option<Self> {
-        if id < 14 { Some(Self(id)) } else { None }
+        if id < 14 {
+            Some(Self(id))
+        } else {
+            None
+        }
     }
 
     /// Get the controller ID

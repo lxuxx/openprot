@@ -43,8 +43,7 @@ pub unsafe fn init_i2c_global() {
     let i2cg = unsafe { &*ast1080_pac::I2cglobal::ptr() };
 
     // Configure global settings
-    i2cg.i2cglobal00c()
-        .write(|w| w.clkdivsel().set_bit().srxmode().set_bit());
+    i2cg.i2cglobal00c().write(|w| w.clkdivsel().set_bit());
 
     // Keep static ClockConfig defaults synchronized with this register value.
     unsafe {

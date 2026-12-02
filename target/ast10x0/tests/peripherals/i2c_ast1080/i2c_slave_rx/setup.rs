@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use ast10x0_i2c_ast1080::init_i2c_global;
-use ast10x0_scu_ast1080_pinctrl::{ScuRegisters, pinctrl};
+use ast10x0_scu_ast1080_pinctrl::{pinctrl, ScuRegisters};
 
 /// Prepare the shared I2C block once; no other I2C bus may be active.
 /// The loader must configure a 50 MHz I2C APB clock.
@@ -33,7 +33,6 @@ pub fn prepare_i2c(pins: &[pinctrl::PinctrlPin]) -> Result<(), &'static str> {
     let control = global.i2cglobal00c().read();
     if !control.clkdivsel().bit()
         || !control.newregmode().bit()
-        || !control.srxmode().bit()
         || global.i2cglobal010().read().bits() != 0xC622_0904
     {
         bare_metal::error!(
