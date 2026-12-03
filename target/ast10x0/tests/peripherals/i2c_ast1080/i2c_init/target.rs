@@ -5,10 +5,10 @@
 #![no_main]
 
 use ast10x0_i2c_ast1080::{
-    Ast1080I2c, Ast1080I2cRegisters, ClockConfig, I2cConfig, I2cError, I2cSpeed, I2cXferMode,
-    init_i2c_global,
+    init_i2c_global, Ast1080I2c, Ast1080I2cRegisters, ClockConfig, I2cConfig, I2cError, I2cSpeed,
+    I2cXferMode,
 };
-use ast10x0_scu_ast1080_pinctrl::{ScuRegisters, pinctrl};
+use ast10x0_scu_ast1080_pinctrl::{pinctrl, ScuRegisters};
 use bare_metal::write_all as console_backend_write_all;
 
 const ERR_INIT_FAILED: &str = "i2c controller init failed";

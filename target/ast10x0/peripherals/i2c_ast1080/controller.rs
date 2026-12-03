@@ -210,9 +210,16 @@ impl<'a, Y: FnMut(u32)> Ast1080I2c<'a, Y> {
         }
 
         // Enable master function and bus auto-release
-        self.regs()
-            .i2c00()
-            .modify(|_, w| w.autorelease().set_bit().msten().set_bit());
+        unsafe {
+            self.regs().i2c00().modify(|_, w| {
+                w.autorelease()
+                    .set_bit()
+                    .msten()
+                    .set_bit()
+                    .debounce()
+                    .bits(0x3)
+            });
+        }
 
         // Configure timing
         configure_timing(self.regs(), config)?;

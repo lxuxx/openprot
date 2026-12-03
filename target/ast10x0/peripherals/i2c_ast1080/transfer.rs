@@ -124,68 +124,67 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
         Ok(())
     }
 
-    /// Copy data to hardware buffer (for writes)
-    pub(crate) fn copy_to_buffer(&mut self, data: &[u8]) -> Result<(), I2cError> {
-        if data.len() > constants::BUFFER_MODE_SIZE {
+    /// Copy data to the hardware buffer at a byte offset from its beginning.
+    /// The complete range must fit in the PAC buffer register block; the
+    /// transfer length must also fit within BUFFER_MODE_SIZE.
+    /// Partial DWORD writes preserve bytes outside the requested range.
+    pub(crate) fn copy_to_buffer(&mut self, data: &[u8], offset: u32) -> Result<(), I2cError> {
+        let offset = usize::try_from(offset).map_err(|_| I2cError::Invalid)?;
+        let buff_regs = self.buff_regs();
+        // Transfer length and buffer-relative address range are separate limits.
+        // In particular, master RX starts at 0x10, after the TX window.
+        let capacity = core::mem::size_of_val(buff_regs);
+        if data.len() > constants::BUFFER_MODE_SIZE
+            || offset > capacity
+            || data.len() > capacity - offset
+        {
             return Err(I2cError::Invalid);
         }
 
-        let buff_regs = self.buff_regs();
-        let mut idx = 0;
-
-        while idx < data.len() {
-            // Pack bytes into DWORD (little-endian)
-            let mut dword: u32 = 0;
-            for byte_pos in 0..4 {
-                if let Some(&byte) = data.get(idx + byte_pos) {
-                    dword |= u32::from(byte) << (byte_pos * 8);
-                }
-            }
-
-            let dword_idx = idx / 4;
-            if dword_idx >= 8 {
-                return Err(I2cError::Invalid);
-            }
-
-            // Write to buffer register array (AST1080 has 8 DWORDs = 32 bytes)
+        let mut copied = 0;
+        while copied < data.len() {
+            let position = offset + copied;
+            let byte_start = position % 4;
+            let count = (4 - byte_start).min(data.len() - copied);
+            let reg = buff_regs.buff(position / 4);
+            let mut bytes = if byte_start == 0 && count == 4 {
+                [0u8; 4]
+            } else {
+                reg.read().bits().to_le_bytes()
+            };
+            bytes[byte_start..byte_start + count].copy_from_slice(&data[copied..copied + count]);
             unsafe {
-                buff_regs.buff(dword_idx).write(|w| w.bits(dword));
+                reg.write(|w| w.bits(u32::from_le_bytes(bytes)));
             }
-
-            idx += 4;
+            copied += count;
         }
-
         Ok(())
     }
 
-    /// Copy data from hardware buffer (for reads)
-    pub(crate) fn copy_from_buffer(&self, data: &mut [u8]) -> Result<(), I2cError> {
-        if data.len() > constants::BUFFER_MODE_SIZE {
+    /// Copy data from the hardware buffer at a byte offset from its beginning.
+    /// Unaligned offsets are supported; out-of-range requests perform no reads.
+    pub(crate) fn copy_from_buffer(&self, data: &mut [u8], offset: u32) -> Result<(), I2cError> {
+        let offset = usize::try_from(offset).map_err(|_| I2cError::Invalid)?;
+        let buff_regs = self.buff_regs();
+        // Transfer length and buffer-relative address range are separate limits.
+        // In particular, master RX starts at 0x10, after the TX window.
+        let capacity = core::mem::size_of_val(buff_regs);
+        if data.len() > constants::BUFFER_MODE_SIZE
+            || offset > capacity
+            || data.len() > capacity - offset
+        {
             return Err(I2cError::Invalid);
         }
 
-        let buff_regs = self.buff_regs();
-        let mut idx = 0;
-
-        while idx < data.len() {
-            let dword_idx = idx / 4;
-            if dword_idx >= 8 {
-                return Err(I2cError::Invalid);
-            }
-
-            // Read from buffer register array
-            let dword = buff_regs.buff(dword_idx).read().bits();
-
-            // Extract bytes from DWORD (little-endian)
-            for byte_pos in 0..4 {
-                if let Some(slot) = data.get_mut(idx + byte_pos) {
-                    *slot = ((dword >> (byte_pos * 8)) & 0xFF) as u8;
-                }
-            }
-
-            idx += 4;
+        let mut copied = 0;
+        while copied < data.len() {
+            let position = offset + copied;
+            let byte_start = position % 4;
+            let count = (4 - byte_start).min(data.len() - copied);
+            let bytes = buff_regs.buff(position / 4).read().bits().to_le_bytes();
+            data[copied..copied + count].copy_from_slice(&bytes[byte_start..byte_start + count]);
+            copied += count;
         }
-
         Ok(())
     }
 }

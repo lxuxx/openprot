@@ -88,6 +88,7 @@ pub fn configure_timing(regs: &RegisterBlock, config: &I2cConfig) -> Result<(), 
             .timeoutbase()
             .bits(timeout_divisor)
     });
+    regs.i2c04().modify(|_, w| unsafe {w.bits(0xbcf022)});
 
     Ok(())
 }

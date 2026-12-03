@@ -236,12 +236,12 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             let is_last = offset + chunk_len >= total_len;
 
             // Copy data to hardware buffer BEFORE issuing command
-            self.copy_to_buffer(chunk)?;
+            self.copy_to_buffer(chunk, self.regs().i2c30().read().bits())?;
 
-            // Set TX byte count in i2c0c (len - 1)
+            // Set TX byte count in i2c1c (len - 1)
             #[allow(clippy::cast_possible_truncation)]
-            self.regs().i2c0c().modify(|r, w| unsafe {
-                w.bits((r.bits() & !(0x1f << 8)) | (u32::from((chunk_len - 1) as u8) << 8))
+            self.regs().i2c1c().modify(|r, w| unsafe {
+                w.bits((r.bits() & !0xffff) | u32::from((chunk_len - 1) as u8) | 1 << 15)
             });
 
             // Clear interrupts before command
@@ -253,7 +253,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             // Subsequent chunks: PKT_EN + TX_CMD + TX_BUFF_EN (NO START, NO addr)
             let mut cmd = constants::AST_I2CM_PKT_EN
                 | constants::AST_I2CM_TX_CMD
-                | constants::AST_I2CM_TX_BUFF_EN;
+                | constants::AST_I2CM_TX_DMA_EN;
 
             // Only send START and address on first chunk
             if is_first {
@@ -313,10 +313,10 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             let is_first = offset == 0;
             let is_last = offset + chunk_len >= total_len;
 
-            // Set RX buffer size in i2c0c (len - 1)
+            // Set RX buffer size in i2c1c (len - 1)
             #[allow(clippy::cast_possible_truncation)]
-            self.regs().i2c0c().modify(|r, w| unsafe {
-                w.bits((r.bits() & !(0x1f << 16)) | (u32::from((chunk_len - 1) as u8) << 16))
+            self.regs().i2c1c().modify(|r, w| unsafe {
+                w.bits((r.bits() & !(0xffff << 16)) | (u32::from((chunk_len - 1) as u8) << 16) | 1 << 31)
             });
 
             // Clear interrupts before command
@@ -328,7 +328,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             // Subsequent chunks: PKT_EN + RX_CMD + RX_BUFF_EN (NO START, NO addr)
             let mut cmd = constants::AST_I2CM_PKT_EN
                 | constants::AST_I2CM_RX_CMD
-                | constants::AST_I2CM_RX_BUFF_EN;
+                | constants::AST_I2CM_RX_DMA_EN;
 
             // Only send START and address on first chunk
             if is_first {
@@ -359,7 +359,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             let chunk = buffer
                 .get_mut(offset..offset + chunk_len)
                 .ok_or(I2cError::Invalid)?;
-            self.copy_from_buffer(chunk)?;
+            self.copy_from_buffer(chunk, self.regs().i2c34().read().bits())?;
 
             #[allow(clippy::cast_possible_truncation)]
             {
@@ -393,7 +393,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             }
 
             self.completion = true;
-            self.clear_interrupts(constants::AST_I2CM_PKT_DONE);
+            self.clear_interrupts(status);
 
             // Check for errors
             if status & constants::AST_I2CM_PKT_ERROR != 0 {

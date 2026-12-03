@@ -44,7 +44,7 @@ pub const I2C_FAST_MODE_HZ: u32 = 400_000;
 pub const I2C_FAST_PLUS_MODE_HZ: u32 = 1_000_000;
 
 /// Buffer mode maximum size (32 bytes)
-pub const BUFFER_MODE_SIZE: usize = 32;
+pub const BUFFER_MODE_SIZE: usize = 16;
 
 /// DMA mode maximum transfer size (4096 bytes, retained from the base driver)
 pub const DMA_MODE_MAX_SIZE: usize = 4096;
@@ -138,7 +138,32 @@ pub const AST_I2CM_BUS_RECOVER: u32 = 1 << 13;
 pub const AST_I2CM_SMBUS_ALT: u32 = 1 << 12;
 
 // Slave mode constants
-// Reference: ast1060_i2c.rs:83-84 and 99-125
+pub const AST_I2CS_SLAVE_PENDING: u32 = 1 << 29;
+pub const AST_I2CS_SADDR_PENDING: u32 = 1 << 28;
+/// Waiting for TX DMA
+pub const AST_I2CS_WAIT_TX_DMA: u32 = 1 << 25;
+/// Waiting for RX DMA
+pub const AST_I2CS_WAIT_RX_DMA: u32 = 1 << 24;
+pub const AST_I2CS_ADDR_NAK_MASK: u32 = 3 << 20;
+/// Slave packet mode error
+pub const AST_I2CS_PKT_ERROR: u32 = 1 << 17;
+/// Slave packet mode done
+pub const AST_I2CS_PKT_DONE: u32 = 1 << 16;
+/// Slave inactive timeout
+pub const AST_I2CS_INACTIVE_TO: u32 = 1 << 15;
+/// Slave address matched
+pub const AST_I2CS_SLAVE_MATCH: u32 = 1 << 7;
+/// Abnormal STOP condition
+pub const AST_I2CS_ABNOR_STOP: u32 = 1 << 5;
+/// STOP condition received
+pub const AST_I2CS_STOP: u32 = 1 << 4;
+/// Slave RX done
+pub const AST_I2CS_RX_DONE: u32 = 1 << 2;
+/// Slave TX got NACK
+pub const AST_I2CS_TX_NAK: u32 = 1 << 1;
+/// Slave TX got ACK
+pub const AST_I2CS_TX_ACK: u32 = 1 << 0;
+
 /// Enable slave packet mode
 pub const AST_I2CS_PKT_MODE_EN: u32 = 1 << 16;
 /// Active on all addresses
@@ -153,30 +178,20 @@ pub const AST_I2CS_RX_BUFF_EN: u32 = 1 << 7;
 pub const AST_I2CS_TX_BUFF_EN: u32 = 1 << 6;
 /// Slave TX command
 pub const AST_I2CS_TX_CMD: u32 = 1 << 2;
-/// Slave address matched
-pub const AST_I2CS_SLAVE_MATCH: u32 = 1 << 7;
-/// STOP condition received
-pub const AST_I2CS_STOP: u32 = 1 << 4;
+
 /// Slave RX done NACK
 pub const AST_I2CS_RX_DONE_NAK: u32 = 1 << 3;
-/// Slave RX done
-pub const AST_I2CS_RX_DONE: u32 = 1 << 2;
-/// Slave TX got NACK
-pub const AST_I2CS_TX_NAK: u32 = 1 << 1;
-/// Slave TX got ACK
-pub const AST_I2CS_TX_ACK: u32 = 1 << 0;
-/// Slave inactive timeout
-pub const AST_I2CS_INACTIVE_TO: u32 = 1 << 15;
-/// Slave packet mode done
-pub const AST_I2CS_PKT_DONE: u32 = 1 << 16;
-/// Slave packet mode error
-pub const AST_I2CS_PKT_ERROR: u32 = 1 << 17;
-/// Waiting for TX DMA
-pub const AST_I2CS_WAIT_TX_DMA: u32 = 1 << 25;
-/// Waiting for RX DMA
-pub const AST_I2CS_WAIT_RX_DMA: u32 = 1 << 24;
+
 /// Use DMA Mode
 pub const AST_I2CC_USE_DMA_MODE: u32 = 1 << 2;
+
+/// target sirq log
+pub const AST_I2CC_SADDR_NACK: u32 = 1 << 5;
+pub const AST_I2CC_SLAVE_PKT_DONE: u32 = 1 << 4;
+pub const AST_I2CC_SADDR_HIT: u32 = 1 << 3;
+pub const AST_I2CC_SRX_DONE: u32 = 1 << 2;
+pub const AST_I2CC_STX_DONE: u32 = 1 << 1;
+pub const AST_I2CC_SLAVE_STOP: u32 = 1 << 0;
 
 /// Helper to build packet mode address field
 #[inline]
