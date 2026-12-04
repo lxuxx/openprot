@@ -18,10 +18,15 @@ mod setup;
 
 const SLAVE_ADDR: u8 = 0x40;
 const OFFSET: u8 = 0x00;
+// Set to false to run the same transfer sequence in buffer mode.
+const USE_DMA: bool = true;
 
-fn i2c4_config() -> I2cConfig {
+#[repr(align(4))]
+struct DmaBuffer([u8; 64]);
+
+fn i2c4_config(xfer_mode: I2cXferMode) -> I2cConfig {
     I2cConfig {
-        xfer_mode: I2cXferMode::BufferMode,
+        xfer_mode,
         speed: I2cSpeed::Standard,
         multi_master: false,
         smbus_timeout: false,
@@ -97,17 +102,40 @@ fn dump_i2c_registers(phase: &str) {
     bare_metal::info!("--- end I2C4 register dump ---");
 }
 
-fn run_master() -> Result<(), &'static str> {
-    // TODO: supply the I2C4 pin group once its pinmux is added.
-    // An empty group keeps shared clock/reset setup without changing pinmux.
+fn prepare_master() -> Result<Ast1080I2cRegisters, &'static str> {
     setup::prepare_i2c(ast10x0_scu_ast1080_pinctrl::pinctrl::PINCTRL_I2C4)?;
 
-    // SAFETY: I2C4 registers accessed only through `master` for this test.
-    let mmio =
-        unsafe { Ast1080I2cRegisters::new(ast1080_pac::I2c4::ptr(), ast1080_pac::I2cbuff4::ptr()) };
-    let mut master = Ast1080I2c::new(mmio, &i2c4_config(), |_| core::hint::spin_loop())
-        .map_err(|_| "I2C4 master init failed")?;
+    // SAFETY: this standalone test exclusively owns I2C4 and its buffer.
+    Ok(unsafe { Ast1080I2cRegisters::new(ast1080_pac::I2c4::ptr(), ast1080_pac::I2cbuff4::ptr()) })
+}
 
+fn run_master_buff() -> Result<(), &'static str> {
+    let mut master = Ast1080I2c::new(
+        prepare_master()?,
+        &i2c4_config(I2cXferMode::BufferMode),
+        |_| core::hint::spin_loop(),
+    )
+    .map_err(|_| "I2C4 buffer master init failed")?;
+    run_master_transfers(&mut master)
+}
+
+fn run_master_dma() -> Result<(), &'static str> {
+    // The bare-metal linker places the stack in SRAM at the zero-based
+    // mapping. DMA requires the loader to leave this SRAM uncached.
+    let mut master_dma = DmaBuffer([0; 64]);
+    let mut slave_dma = DmaBuffer([0; 64]);
+    let mut master = Ast1080I2c::new_with_dma(
+        prepare_master()?,
+        &i2c4_config(I2cXferMode::DmaMode),
+        &mut master_dma.0,
+        &mut slave_dma.0,
+        |_| core::hint::spin_loop(),
+    )
+    .map_err(|_| "I2C4 DMA master init failed")?;
+    run_master_transfers(&mut master)
+}
+
+fn run_master_transfers<Y: FnMut(u32)>(master: &mut Ast1080I2c<'_, Y>) -> Result<(), &'static str> {
     let write_data = [OFFSET, 0xAA, 0xBB, 0xCC, 0xDD];
     dump_i2c_registers("before");
     let write_result = master.write(SLAVE_ADDR, &write_data);
@@ -139,7 +167,14 @@ fn run_master() -> Result<(), &'static str> {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn test_main() -> ! {
-    let sentinel: &[u8] = match run_master() {
+    let result = if USE_DMA {
+        bare_metal::info!("I2C4 master mode: DMA");
+        run_master_dma()
+    } else {
+        bare_metal::info!("I2C4 master mode: buffer");
+        run_master_buff()
+    };
+    let sentinel: &[u8] = match result {
         Ok(()) => b"TEST_RESULT:PASS\n",
         Err(error) => {
             bare_metal::error!("I2C4 master write/read test failed: {}", error);

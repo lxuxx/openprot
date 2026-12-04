@@ -51,12 +51,6 @@ pub unsafe fn init_i2c_global() {
         i2cg.i2cglobal010()
             .write(|w| w.bits(DEFAULT_I2C_CLOCK_DIVIDERS))
     };
-    unsafe {
-        i2cg.i2cglobal014()
-            .write(|w| w.bits(SRAM_SETTING))
-    };
-    unsafe {
-        i2cg.i2cglobal018()
-            .write(|w| w.bits(SRAM_SETTING))
-    };
+    unsafe { i2cg.i2cglobal014().write(|w| w.bits(SRAM_SETTING)) };
+    unsafe { i2cg.i2cglobal018().write(|w| w.bits(SRAM_SETTING)) };
 }
