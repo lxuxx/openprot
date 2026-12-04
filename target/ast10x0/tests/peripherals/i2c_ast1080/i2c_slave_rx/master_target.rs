@@ -6,7 +6,6 @@
 //! Writes AA BB CC DD starting at the one-byte offset 0x00, then reads
 //! four bytes back from offset 0x00 and prints them without comparison.
 //! TEST_RESULT:PASS means both transfers completed successfully.
-//! I2C4 pinmux must be configured externally until its pin group is added.
 
 #![no_std]
 #![no_main]
@@ -31,6 +30,73 @@ fn i2c4_config() -> I2cConfig {
     }
 }
 
+/// Dump the I2C global and I2C4 registers around the master transfer.
+fn dump_i2c_registers(phase: &str) {
+    // SAFETY: this single-threaded test owns the I2C global block and I2C4.
+    let global = unsafe { &*ast1080_pac::I2cglobal::ptr() };
+    bare_metal::info!("--- I2CG registers {} master.write ---", phase);
+    bare_metal::info!(
+        "I2CG base=0x{:08x}",
+        ast1080_pac::I2cglobal::ptr() as usize as u32
+    );
+    bare_metal::info!("I2CG +0x00 = 0x{:08x}", global.i2cglobal000().read().bits());
+    bare_metal::info!("I2CG +0x04 = 0x{:08x}", global.i2cglobal004().read().bits());
+    bare_metal::info!("I2CG +0x0c = 0x{:08x}", global.i2cglobal00c().read().bits());
+    bare_metal::info!("I2CG +0x10 = 0x{:08x}", global.i2cglobal010().read().bits());
+    bare_metal::info!("I2CG +0x14 = 0x{:08x}", global.i2cglobal014().read().bits());
+    bare_metal::info!("I2CG +0x18 = 0x{:08x}", global.i2cglobal018().read().bits());
+    bare_metal::info!("I2CG +0x1c = 0x{:08x}", global.i2cglobal01c().read().bits());
+    bare_metal::info!("I2CG +0x20 = 0x{:08x}", global.i2cglobal020().read().bits());
+
+    let regs = unsafe { &*ast1080_pac::I2c4::ptr() };
+    bare_metal::info!("--- I2C4 registers {} master.write ---", phase);
+    bare_metal::info!(
+        "I2C4 base=0x{:08x} buffer_base=0x{:08x}",
+        ast1080_pac::I2c4::ptr() as usize as u32,
+        ast1080_pac::I2cbuff4::ptr() as usize as u32
+    );
+    bare_metal::info!("I2C4 +0x00 = 0x{:08x}", regs.i2c00().read().bits());
+    bare_metal::info!("I2C4 +0x04 = 0x{:08x}", regs.i2c04().read().bits());
+    bare_metal::info!("I2C4 +0x08 = 0x{:08x}", regs.i2c08().read().bits());
+    bare_metal::info!("I2C4 +0x0c = 0x{:08x}", regs.i2c0c().read().bits());
+    bare_metal::info!("I2C4 +0x10 = 0x{:08x}", regs.i2c10().read().bits());
+    bare_metal::info!("I2C4 +0x14 = 0x{:08x}", regs.i2c14().read().bits());
+    bare_metal::info!("I2C4 +0x18 = 0x{:08x}", regs.i2c18().read().bits());
+    bare_metal::info!("I2C4 +0x1c = 0x{:08x}", regs.i2c1c().read().bits());
+    bare_metal::info!("I2C4 +0x20 = 0x{:08x}", regs.i2c20().read().bits());
+    bare_metal::info!("I2C4 +0x24 = 0x{:08x}", regs.i2c24().read().bits());
+    bare_metal::info!("I2C4 +0x28 = 0x{:08x}", regs.i2c28().read().bits());
+    bare_metal::info!("I2C4 +0x2c = 0x{:08x}", regs.i2c2c().read().bits());
+    bare_metal::info!("I2C4 +0x30 = 0x{:08x}", regs.i2c30().read().bits());
+    bare_metal::info!("I2C4 +0x34 = 0x{:08x}", regs.i2c34().read().bits());
+    bare_metal::info!("I2C4 +0x38 = 0x{:08x}", regs.i2c38().read().bits());
+    bare_metal::info!("I2C4 +0x3c = 0x{:08x}", regs.i2c3c().read().bits());
+    bare_metal::info!("I2C4 +0x40 = 0x{:08x}", regs.i2c40().read().bits());
+    bare_metal::info!("I2C4 +0x44 = 0x{:08x}", regs.i2c44().read().bits());
+    bare_metal::info!("I2C4 +0x48 = 0x{:08x}", regs.i2c48().read().bits());
+    bare_metal::info!("I2C4 +0x4c = 0x{:08x}", regs.i2c4c().read().bits());
+    bare_metal::info!("I2C4 +0x50 = 0x{:08x}", regs.i2c50().read().bits());
+    bare_metal::info!("I2C4 +0x54 = 0x{:08x}", regs.i2c54().read().bits());
+    bare_metal::info!("I2C4 +0x60 = 0x{:08x}", regs.i2c60().read().bits());
+    bare_metal::info!("I2C4 +0x64 = 0x{:08x}", regs.i2c64().read().bits());
+    bare_metal::info!("I2C4 +0x68 = 0x{:08x}", regs.i2c68().read().bits());
+    bare_metal::info!("I2C4 +0x6c = 0x{:08x}", regs.i2c6c().read().bits());
+    bare_metal::info!("I2C4 +0x70 = 0x{:08x}", regs.i2c70().read().bits());
+    bare_metal::info!("I2C4 +0x74 = 0x{:08x}", regs.i2c74().read().bits());
+    bare_metal::info!("I2C4 +0x78 = 0x{:08x}", regs.i2c78().read().bits());
+    bare_metal::info!("I2C4 +0x7c = 0x{:08x}", regs.i2c7c().read().bits());
+    bare_metal::info!("I2C4 +0x80 = 0x{:08x}", regs.i2c80().read().bits());
+    bare_metal::info!("I2C4 +0x84 = 0x{:08x}", regs.i2c84().read().bits());
+    bare_metal::info!("I2C4 +0x88 = 0x{:08x}", regs.i2c88().read().bits());
+    // SIRQ_LOG reads consume entries; do not disturb pending slave events.
+    bare_metal::info!("I2C4 +0x8c skipped (SIRQ_LOG read consumes an entry)");
+    bare_metal::info!("I2C4 +0x90 = 0x{:08x}", regs.i2c90().read().bits());
+    bare_metal::info!("I2C4 +0x94 = 0x{:08x}", regs.i2c94().read().bits());
+    bare_metal::info!("I2C4 +0x98 = 0x{:08x}", regs.i2c98().read().bits());
+    bare_metal::info!("I2C4 +0x9c = 0x{:08x}", regs.i2c9c().read().bits());
+    bare_metal::info!("--- end I2C4 register dump ---");
+}
+
 fn run_master() -> Result<(), &'static str> {
     // TODO: supply the I2C4 pin group once its pinmux is added.
     // An empty group keeps shared clock/reset setup without changing pinmux.
@@ -43,7 +109,10 @@ fn run_master() -> Result<(), &'static str> {
         .map_err(|_| "I2C4 master init failed")?;
 
     let write_data = [OFFSET, 0xAA, 0xBB, 0xCC, 0xDD];
-    master.write(SLAVE_ADDR, &write_data).map_err(|e| {
+    dump_i2c_registers("before");
+    let write_result = master.write(SLAVE_ADDR, &write_data);
+    dump_i2c_registers("after");
+    write_result.map_err(|e| {
         bare_metal::error!("I2C4 write failed: {:?}", e);
         "I2C4 master write failed"
     })?;

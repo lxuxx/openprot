@@ -316,7 +316,11 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             // Set RX buffer size in i2c1c (len - 1)
             #[allow(clippy::cast_possible_truncation)]
             self.regs().i2c1c().modify(|r, w| unsafe {
-                w.bits((r.bits() & !(0xffff << 16)) | (u32::from((chunk_len - 1) as u8) << 16) | 1 << 31)
+                w.bits(
+                    (r.bits() & !(0xffff << 16))
+                        | (u32::from((chunk_len - 1) as u8) << 16)
+                        | 1 << 31,
+                )
             });
 
             // Clear interrupts before command

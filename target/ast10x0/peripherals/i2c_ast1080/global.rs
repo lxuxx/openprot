@@ -32,6 +32,7 @@ use ast1080_pac;
 
 /// Shared default for global initialization and static clock configuration.
 pub const DEFAULT_I2C_CLOCK_DIVIDERS: u32 = 0xC622_0904;
+pub const SRAM_SETTING: u32 = 0x6666_6666;
 
 /// Configure I2C global registers (one-time init, after SCU setup).
 ///
@@ -49,5 +50,13 @@ pub unsafe fn init_i2c_global() {
     unsafe {
         i2cg.i2cglobal010()
             .write(|w| w.bits(DEFAULT_I2C_CLOCK_DIVIDERS))
+    };
+    unsafe {
+        i2cg.i2cglobal014()
+            .write(|w| w.bits(SRAM_SETTING))
+    };
+    unsafe {
+        i2cg.i2cglobal018()
+            .write(|w| w.bits(SRAM_SETTING))
     };
 }

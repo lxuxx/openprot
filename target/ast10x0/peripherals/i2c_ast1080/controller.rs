@@ -209,6 +209,9 @@ impl<'a, Y: FnMut(u32)> Ast1080I2c<'a, Y> {
             self.regs().i2c00().modify(|_, w| w.multimstdis().set_bit());
         }
 
+        unsafe {
+            self.regs().i2c9c().modify(|_, w| w.debth().bits(2));
+        }
         // Enable master function and bus auto-release
         unsafe {
             self.regs().i2c00().modify(|_, w| {
