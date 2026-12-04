@@ -7,6 +7,8 @@ ENTRY(Reset)
 MEMORY
 {
     SRAM (rwx) : ORIGIN = 0x00000000, LENGTH = 640K
+    /* Match the non-cacheable SRAM window in target.ld.tmpl. */
+    RAM_NC (rw) : ORIGIN = 0x000A0000, LENGTH = 128K
 }
 __stack_top = ORIGIN(SRAM) + LENGTH(SRAM);
 
@@ -41,6 +43,12 @@ SECTIONS
         . = ALIGN(4);
         __bss_end = .;
     } > SRAM
+
+    /* DMA staging buffers are initialized explicitly by their owner. */
+    .ram_nc (NOLOAD) : ALIGN(16)
+    {
+        *(.ram_nc .ram_nc.*)
+    } > RAM_NC
 
     /DISCARD/ : { *(.eh_frame*) }
 }
