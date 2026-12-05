@@ -18,7 +18,7 @@ const SLAVE_ADDR: u8 = 0x42;
 /// (SLAVE_ADDR << 1) at offset 0, followed by the master's payload [0xDE, 0xAD, 0xBE, 0xEF].
 const EXPECTED_PAYLOAD: &[u8] = &[SLAVE_ADDR << 1, 0xDE, 0xAD, 0xBE, 0xEF];
 
-/// Bus 0 config: standard-speed buffer-mode, no SMBus timeout.
+/// Bus 4 config: standard-speed buffer-mode, no SMBus timeout.
 const SLAVE_CFG: I2cConfig = I2cConfig {
     speed: I2cSpeed::Standard,
     xfer_mode: I2cXferMode::BufferMode,
@@ -45,9 +45,9 @@ fn i2c_error_str(error: I2cError) -> &'static str {
 }
 
 fn dump_i2c_registers() {
-    // SAFETY: clocks are enabled and this single-threaded test owns I2C0.
+    // SAFETY: clocks are enabled and this single-threaded test owns I2C4.
     let global = unsafe { &*ast1080_pac::I2cglobal::ptr() };
-    let regs = unsafe { &*ast1080_pac::I2c::ptr() };
+    let regs = unsafe { &*ast1080_pac::I2c4::ptr() };
     bare_metal::info!("--- I2CG register dump ---");
     bare_metal::info!("I2CG +0x00 = 0x{:08x}", global.i2cglobal000().read().bits());
     bare_metal::info!("I2CG +0x04 = 0x{:08x}", global.i2cglobal004().read().bits());
@@ -57,59 +57,59 @@ fn dump_i2c_registers() {
     bare_metal::info!("I2CG +0x18 = 0x{:08x}", global.i2cglobal018().read().bits());
     bare_metal::info!("I2CG +0x1c = 0x{:08x}", global.i2cglobal01c().read().bits());
     bare_metal::info!("I2CG +0x20 = 0x{:08x}", global.i2cglobal020().read().bits());
-    bare_metal::info!("--- I2C0 register dump ---");
-    bare_metal::info!("I2C0 +0x00 = 0x{:08x}", regs.i2c00().read().bits());
-    bare_metal::info!("I2C0 +0x04 = 0x{:08x}", regs.i2c04().read().bits());
-    bare_metal::info!("I2C0 +0x08 = 0x{:08x}", regs.i2c08().read().bits());
-    bare_metal::info!("I2C0 +0x0c = 0x{:08x}", regs.i2c0c().read().bits());
-    bare_metal::info!("I2C0 +0x10 = 0x{:08x}", regs.i2c10().read().bits());
-    bare_metal::info!("I2C0 +0x14 = 0x{:08x}", regs.i2c14().read().bits());
-    bare_metal::info!("I2C0 +0x18 = 0x{:08x}", regs.i2c18().read().bits());
-    bare_metal::info!("I2C0 +0x1c = 0x{:08x}", regs.i2c1c().read().bits());
-    bare_metal::info!("I2C0 +0x20 = 0x{:08x}", regs.i2c20().read().bits());
-    bare_metal::info!("I2C0 +0x24 = 0x{:08x}", regs.i2c24().read().bits());
-    bare_metal::info!("I2C0 +0x28 = 0x{:08x}", regs.i2c28().read().bits());
-    bare_metal::info!("I2C0 +0x2c = 0x{:08x}", regs.i2c2c().read().bits());
-    bare_metal::info!("I2C0 +0x30 = 0x{:08x}", regs.i2c30().read().bits());
-    bare_metal::info!("I2C0 +0x34 = 0x{:08x}", regs.i2c34().read().bits());
-    bare_metal::info!("I2C0 +0x38 = 0x{:08x}", regs.i2c38().read().bits());
-    bare_metal::info!("I2C0 +0x3c = 0x{:08x}", regs.i2c3c().read().bits());
-    bare_metal::info!("I2C0 +0x40 = 0x{:08x}", regs.i2c40().read().bits());
-    bare_metal::info!("I2C0 +0x44 = 0x{:08x}", regs.i2c44().read().bits());
-    bare_metal::info!("I2C0 +0x48 = 0x{:08x}", regs.i2c48().read().bits());
-    bare_metal::info!("I2C0 +0x4c = 0x{:08x}", regs.i2c4c().read().bits());
-    bare_metal::info!("I2C0 +0x50 = 0x{:08x}", regs.i2c50().read().bits());
-    bare_metal::info!("I2C0 +0x54 = 0x{:08x}", regs.i2c54().read().bits());
-    bare_metal::info!("I2C0 +0x60 = 0x{:08x}", regs.i2c60().read().bits());
-    bare_metal::info!("I2C0 +0x64 = 0x{:08x}", regs.i2c64().read().bits());
-    bare_metal::info!("I2C0 +0x68 = 0x{:08x}", regs.i2c68().read().bits());
-    bare_metal::info!("I2C0 +0x6c = 0x{:08x}", regs.i2c6c().read().bits());
-    bare_metal::info!("I2C0 +0x70 = 0x{:08x}", regs.i2c70().read().bits());
-    bare_metal::info!("I2C0 +0x74 = 0x{:08x}", regs.i2c74().read().bits());
-    bare_metal::info!("I2C0 +0x78 = 0x{:08x}", regs.i2c78().read().bits());
-    bare_metal::info!("I2C0 +0x7c = 0x{:08x}", regs.i2c7c().read().bits());
-    bare_metal::info!("I2C0 +0x80 = 0x{:08x}", regs.i2c80().read().bits());
-    bare_metal::info!("I2C0 +0x84 = 0x{:08x}", regs.i2c84().read().bits());
-    bare_metal::info!("I2C0 +0x88 = 0x{:08x}", regs.i2c88().read().bits());
+    bare_metal::info!("--- I2C4 register dump ---");
+    bare_metal::info!("I2C4 +0x00 = 0x{:08x}", regs.i2c00().read().bits());
+    bare_metal::info!("I2C4 +0x04 = 0x{:08x}", regs.i2c04().read().bits());
+    bare_metal::info!("I2C4 +0x08 = 0x{:08x}", regs.i2c08().read().bits());
+    bare_metal::info!("I2C4 +0x0c = 0x{:08x}", regs.i2c0c().read().bits());
+    bare_metal::info!("I2C4 +0x10 = 0x{:08x}", regs.i2c10().read().bits());
+    bare_metal::info!("I2C4 +0x14 = 0x{:08x}", regs.i2c14().read().bits());
+    bare_metal::info!("I2C4 +0x18 = 0x{:08x}", regs.i2c18().read().bits());
+    bare_metal::info!("I2C4 +0x1c = 0x{:08x}", regs.i2c1c().read().bits());
+    bare_metal::info!("I2C4 +0x20 = 0x{:08x}", regs.i2c20().read().bits());
+    bare_metal::info!("I2C4 +0x24 = 0x{:08x}", regs.i2c24().read().bits());
+    bare_metal::info!("I2C4 +0x28 = 0x{:08x}", regs.i2c28().read().bits());
+    bare_metal::info!("I2C4 +0x2c = 0x{:08x}", regs.i2c2c().read().bits());
+    bare_metal::info!("I2C4 +0x30 = 0x{:08x}", regs.i2c30().read().bits());
+    bare_metal::info!("I2C4 +0x34 = 0x{:08x}", regs.i2c34().read().bits());
+    bare_metal::info!("I2C4 +0x38 = 0x{:08x}", regs.i2c38().read().bits());
+    bare_metal::info!("I2C4 +0x3c = 0x{:08x}", regs.i2c3c().read().bits());
+    bare_metal::info!("I2C4 +0x40 = 0x{:08x}", regs.i2c40().read().bits());
+    bare_metal::info!("I2C4 +0x44 = 0x{:08x}", regs.i2c44().read().bits());
+    bare_metal::info!("I2C4 +0x48 = 0x{:08x}", regs.i2c48().read().bits());
+    bare_metal::info!("I2C4 +0x4c = 0x{:08x}", regs.i2c4c().read().bits());
+    bare_metal::info!("I2C4 +0x50 = 0x{:08x}", regs.i2c50().read().bits());
+    bare_metal::info!("I2C4 +0x54 = 0x{:08x}", regs.i2c54().read().bits());
+    bare_metal::info!("I2C4 +0x60 = 0x{:08x}", regs.i2c60().read().bits());
+    bare_metal::info!("I2C4 +0x64 = 0x{:08x}", regs.i2c64().read().bits());
+    bare_metal::info!("I2C4 +0x68 = 0x{:08x}", regs.i2c68().read().bits());
+    bare_metal::info!("I2C4 +0x6c = 0x{:08x}", regs.i2c6c().read().bits());
+    bare_metal::info!("I2C4 +0x70 = 0x{:08x}", regs.i2c70().read().bits());
+    bare_metal::info!("I2C4 +0x74 = 0x{:08x}", regs.i2c74().read().bits());
+    bare_metal::info!("I2C4 +0x78 = 0x{:08x}", regs.i2c78().read().bits());
+    bare_metal::info!("I2C4 +0x7c = 0x{:08x}", regs.i2c7c().read().bits());
+    bare_metal::info!("I2C4 +0x80 = 0x{:08x}", regs.i2c80().read().bits());
+    bare_metal::info!("I2C4 +0x84 = 0x{:08x}", regs.i2c84().read().bits());
+    bare_metal::info!("I2C4 +0x88 = 0x{:08x}", regs.i2c88().read().bits());
     // Reading SIRQ_LOG pops an entry and would affect the receive test.
-    bare_metal::info!("I2C0 +0x8c: skipped (SIRQ_LOG read consumes an entry)");
-    bare_metal::info!("I2C0 +0x90 = 0x{:08x}", regs.i2c90().read().bits());
-    bare_metal::info!("I2C0 +0x94 = 0x{:08x}", regs.i2c94().read().bits());
-    bare_metal::info!("I2C0 +0x98 = 0x{:08x}", regs.i2c98().read().bits());
-    bare_metal::info!("I2C0 +0x9c = 0x{:08x}", regs.i2c9c().read().bits());
+    bare_metal::info!("I2C4 +0x8c: skipped (SIRQ_LOG read consumes an entry)");
+    bare_metal::info!("I2C4 +0x90 = 0x{:08x}", regs.i2c90().read().bits());
+    bare_metal::info!("I2C4 +0x94 = 0x{:08x}", regs.i2c94().read().bits());
+    bare_metal::info!("I2C4 +0x98 = 0x{:08x}", regs.i2c98().read().bits());
+    bare_metal::info!("I2C4 +0x9c = 0x{:08x}", regs.i2c9c().read().bits());
 }
 
 fn run_slave_rx_test() -> Result<(), &'static str> {
-    bare_metal::info!("=== AST1080 I2C slave RX test (Bus 0, addr 0x42) ===");
+    bare_metal::info!("=== AST1080 I2C slave RX test (Bus 4, addr 0x42) ===");
 
-    setup::prepare_i2c(ast10x0_scu_ast1080_pinctrl::pinctrl::PINCTRL_I2C0)?;
-    // SAFETY: this test is the sole owner of I2C0 and its matching buffer.
+    setup::prepare_i2c(ast10x0_scu_ast1080_pinctrl::pinctrl::PINCTRL_I2C4)?;
+    // SAFETY: this test is the sole owner of I2C4 and its matching buffer.
     let mmio =
-        unsafe { Ast1080I2cRegisters::new(ast1080_pac::I2c::ptr(), ast1080_pac::I2cbuff::ptr()) };
+        unsafe { Ast1080I2cRegisters::new(ast1080_pac::I2c4::ptr(), ast1080_pac::I2cbuff4::ptr()) };
     let mut driver =
         Ast1080I2c::new(mmio, &SLAVE_CFG, |_| core::hint::spin_loop()).map_err(|e| {
-            bare_metal::error!("I2C0 init failed: {:?}", e);
-            "I2C0 init failed"
+            bare_metal::error!("I2C4 init failed: {:?}", e);
+            "I2C4 init failed"
         })?;
 
     driver.configure_slave_address(SLAVE_ADDR).map_err(|e| {
