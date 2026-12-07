@@ -125,14 +125,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
     #[inline]
     #[allow(dead_code)]
     fn slave_rx_len(&self) -> usize {
-        if self.xfer_mode == I2cXferMode::DmaMode {
-            self.regs().i2c4c().read().srxlenact().bits() as usize
-        } else {
-            // Hardware includes the I2C address byte in the buffer count (packet mode,
-            // I2CC00 bit 20). Report the full count including that byte, consistent
-            // with what slave_read returns.
-            ((self.regs().i2c0c().read().bits() >> 24) & 0x3f) as usize
-        }
+        self.regs().i2c4c().read().srxlenact().bits() as usize
     }
 
     /// Arm slave receive path based on transfer mode.
@@ -152,16 +145,16 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                 }
                 *cmd |= AST_I2CS_RX_DMA_EN;
             } else {
-                *cmd |= constants::AST_I2CS_RX_BUFF_EN;
+                *cmd |= constants::AST_I2CS_RX_DMA_EN;
                 self.regs()
-                    .i2c0c()
-                    .write(|w| unsafe { w.bits(u32::from(constants::I2C_BUF_SIZE - 1) << 16) });
+                    .i2c2c()
+                    .write(|w| unsafe { w.bits(u32::from(constants::I2C_BUF_SIZE - 1) << 16 | (1 << 31)) });
             }
         } else if self.xfer_mode == I2cXferMode::BufferMode {
-            *cmd |= constants::AST_I2CS_RX_BUFF_EN;
+            *cmd |= constants::AST_I2CS_RX_DMA_EN;
             self.regs()
-                .i2c0c()
-                .write(|w| unsafe { w.bits(u32::from(constants::I2C_BUF_SIZE - 1) << 16) });
+                .i2c2c()
+                .write(|w| unsafe { w.bits(u32::from(constants::I2C_BUF_SIZE - 1) << 16 | (1 << 31)) });
         } else {
             *cmd &= !constants::AST_I2CS_PKT_MODE_EN;
         }
@@ -201,10 +194,10 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
         }
 
         if self.xfer_mode == I2cXferMode::BufferMode {
-            cmd |= constants::AST_I2CS_RX_BUFF_EN;
+            cmd |= constants::AST_I2CS_RX_DMA_EN;
             self.regs()
-                .i2c0c()
-                .write(|w| unsafe { w.bits(u32::from(constants::I2C_BUF_SIZE - 1) << 16) });
+                .i2c2c()
+                .write(|w| unsafe { w.bits(u32::from(constants::I2C_BUF_SIZE - 1) << 16 | (1 << 31)) });
         } else if self.xfer_mode == I2cXferMode::DmaMode {
             if let Some(dma_buf) = self.slave_dma_buf.as_deref_mut() {
                 // Arm slave DMA: point hardware at the non-cached buffer and enable RX_DMA.
@@ -223,10 +216,10 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                 cmd |= AST_I2CS_RX_DMA_EN;
             } else {
                 // No DMA buffer provided — fall back to buffer mode.
-                cmd |= constants::AST_I2CS_RX_BUFF_EN;
+                cmd |= constants::AST_I2CS_RX_DMA_EN;
                 self.regs()
-                    .i2c0c()
-                    .write(|w| unsafe { w.bits(u32::from(constants::I2C_BUF_SIZE - 1) << 16) });
+                    .i2c2c()
+                    .write(|w| unsafe { w.bits(u32::from(constants::I2C_BUF_SIZE - 1) << 16 | (1 << 31)) });
             }
         } else {
             cmd &= !constants::AST_I2CS_PKT_MODE_EN;
@@ -313,7 +306,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             // address byte at buffer offset 0. Include it in the returned data;
             // callers that need the full SMBus frame (e.g. MctpI2cEncap::decode)
             // depend on it being present.
-            let raw = ((self.regs().i2c0c().read().bits() >> 24) & 0x3f) as usize;
+            let raw = self.regs().i2c4c().read().srxlenact().bits() as usize;
             let to_read = raw.min(buffer.len()).min(BUFFER_SIZE);
 
             let mut tmp = [0u8; BUFFER_SIZE];
@@ -322,7 +315,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
 
             // Re-enable RX buffer
             let mut cmd = constants::AST_I2CS_ACTIVE_ALL | constants::AST_I2CS_PKT_MODE_EN;
-            cmd |= constants::AST_I2CS_RX_BUFF_EN;
+            cmd |= constants::AST_I2CS_RX_DMA_EN;
             unsafe {
                 self.regs().i2c28().write(|w| w.bits(cmd));
             }
@@ -358,7 +351,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                 }
                 cmd |= AST_I2CS_RX_DMA_EN;
             } else {
-                cmd |= constants::AST_I2CS_RX_BUFF_EN;
+                cmd |= constants::AST_I2CS_RX_DMA_EN;
             }
             unsafe {
                 self.regs().i2c28().write(|w| w.bits(cmd));
@@ -400,7 +393,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
 
             // Arm TX and keep RX armed in one atomic i2c28 write.
             let mut cmd = constants::AST_I2CS_ACTIVE_ALL | constants::AST_I2CS_PKT_MODE_EN;
-            cmd |= constants::AST_I2CS_TX_BUFF_EN | constants::AST_I2CS_RX_BUFF_EN;
+            cmd |= constants::AST_I2CS_TX_BUFF_EN | constants::AST_I2CS_RX_DMA_EN;
             unsafe {
                 self.regs().i2c28().write(|w| w.bits(cmd));
             }
@@ -495,148 +488,433 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             return None;
         }
 
+        unsafe {
+            self.regs().i2c24().write(|w| w.bits(isr));
+        }
         status &= !(constants::AST_I2CS_PKT_DONE | constants::AST_I2CS_PKT_ERROR);
+        let mut cmd: u32 = constants::AST_I2CS_ACTIVE_ALL | constants::AST_I2CS_PKT_MODE_EN;
 
-        if status
-            == (constants::AST_I2CS_SADDR_PENDING
-                | constants::AST_I2CS_WAIT_RX_DMA
-                | constants::AST_I2CS_SLAVE_MATCH
-                | constants::AST_I2CS_RX_DONE
-                | constants::AST_I2CS_STOP)
-            || status
+        if self.xfer_mode == I2cXferMode::BufferMode {
+            if status
                 == (constants::AST_I2CS_SADDR_PENDING
                     | constants::AST_I2CS_WAIT_RX_DMA
                     | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP)
+                || status
+                    == (constants::AST_I2CS_SADDR_PENDING
+                        | constants::AST_I2CS_WAIT_RX_DMA
+                        | constants::AST_I2CS_SLAVE_MATCH
+                        | constants::AST_I2CS_RX_DONE)
+            {
+                bare_metal::info!("I2C slave saddr pending, rx done");
+                unsafe {
+                    self.regs()
+                        .i2c24()
+                        .write(|w| w.bits(constants::AST_I2CS_SLAVE_MATCH));
+                }
+
+                let _sirq_log = self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if status
+                == constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP
+            {
+                bare_metal::info!("I2C slave rx done");
+                let sirq_log = self.regs().i2c8c().read().bits();
+                if sirq_log & constants::AST_I2CC_SADDR_HIT != 0 {
+                    self.regs().i2c8c().read().bits();
+                }
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if status == constants::AST_I2CS_SLAVE_MATCH {
+                bare_metal::info!("I2C slave buffer: SLAVE_MATCH (status=0x{:08x})", status);
+                let _sirq_log = self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if status
+                == (constants::AST_I2CS_SADDR_PENDING
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP)
+                || status == (constants::AST_I2CS_SLAVE_MATCH | constants::AST_I2CS_STOP)
+            {
+                bare_metal::info!(
+                    "I2C slave buffer: SADDR_PENDING | SLAVE_MATCH | RX_DONE | STOP / SLAVE_MATCH | STOP (status=0x{:08x})",
+                    status
+                );
+                let _sirq_log = self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if status
+                == (constants::AST_I2CS_WAIT_RX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP)
+            {
+                bare_metal::info!(
+                    "I2C slave buffer: WAIT_RX_DMA | SLAVE_MATCH | RX_DONE | STOP (status=0x{:08x})",
+                    status
+                );
+                let sirq_log = self.regs().i2c8c().read().bits();
+                if sirq_log & constants::AST_I2CC_SADDR_HIT != 0 {
+                    self.regs().i2c8c().read().bits();
+                }
+
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if status == (constants::AST_I2CS_RX_DONE | constants::AST_I2CS_STOP) {
+                bare_metal::info!("I2C slave buffer: RX_DONE | STOP (status=0x{:08x})", status);
+                let sirq_log = self.regs().i2c8c().read().bits();
+                if sirq_log & constants::AST_I2CC_SADDR_HIT != 0 {
+                    self.regs().i2c8c().read().bits();
+                }
+
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if status
+                == (constants::AST_I2CS_TX_NAK
+                    | constants::AST_I2CS_STOP
+                    | constants::AST_I2CS_SLAVE_MATCH)
+            {
+                bare_metal::info!(
+                    "I2C slave buffer: TX_NAK | STOP | SLAVE_MATCH (status=0x{:08x})",
+                    status
+                );
+                let _sirq_log = self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+
+                self.arm_slave_receive(&mut cmd);
+                unsafe {
+                    self.regs().i2c28().write(|w| w.bits(cmd));
+                }
+                return Some(SlaveEvent::Stop);
+            } else if status == (constants::AST_I2CS_TX_NAK | constants::AST_I2CS_STOP) {
+                bare_metal::info!("I2C slave buffer: TX_NAK | STOP (status=0x{:08x})", status);
+                let _sirq_log = self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+
+                self.arm_slave_receive(&mut cmd);
+                unsafe {
+                    self.regs().i2c28().write(|w| w.bits(cmd));
+                }
+                return Some(SlaveEvent::Stop);
+            } else if status
+                == (constants::AST_I2CS_WAIT_RX_DMA
+                    | constants::AST_I2CS_TX_NAK
+                    | constants::AST_I2CS_STOP
+                    | constants::AST_I2CS_SLAVE_MATCH)
+            {
+                bare_metal::info!(
+                    "I2C slave buffer: WAIT_RX_DMA | TX_NAK | STOP | SLAVE_MATCH (status=0x{:08x})",
+                    status
+                );
+                let _sirq_log = self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+
+                self.arm_slave_receive(&mut cmd);
+                unsafe {
+                    self.regs().i2c28().write(|w| w.bits(cmd));
+                }
+                return Some(SlaveEvent::Stop);
+            } else if status == (constants::AST_I2CS_SLAVE_MATCH | constants::AST_I2CS_WAIT_TX_DMA)
+            {
+                bare_metal::info!(
+                    "I2C slave buffer: SLAVE_MATCH | WAIT_TX_DMA (status=0x{:08x})",
+                    status
+                );
+                let _sirq_log = self.regs().i2c8c().read().bits();
+
+                return None;
+            } else if status == (constants::AST_I2CS_SLAVE_MATCH | constants::AST_I2CS_WAIT_RX_DMA)
+            {
+                bare_metal::info!(
+                    "I2C slave buffer: SLAVE_MATCH | WAIT_RX_DMA (status=0x{:08x})",
+                    status
+                );
+                let _sirq_log = self.regs().i2c8c().read().bits();
+
+                self.arm_slave_receive(&mut cmd);
+                unsafe {
+                    self.regs().i2c28().write(|w| w.bits(cmd));
+                }
+                return Some(SlaveEvent::WriteRequest);
+            } else if status == (constants::AST_I2CS_TX_ACK | constants::AST_I2CS_WAIT_TX_DMA) {
+                bare_metal::info!(
+                    "I2C slave buffer: TX_ACK | WAIT_TX_DMA (status=0x{:08x})",
+                    status
+                );
+                let _sirq_log = self.regs().i2c8c().read().bits();
+
+                return Some(SlaveEvent::ReadRequest);
+            } else if status
+                == (constants::AST_I2CS_WAIT_TX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP)
+            {
+                bare_metal::info!(
+                    "I2C slave buffer: WAIT_TX_DMA | SLAVE_MATCH | RX_DONE | STOP (status=0x{:08x})",
+                    status
+                );
+                let _sirq_log = self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if status
+                == (constants::AST_I2CS_WAIT_TX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
                     | constants::AST_I2CS_RX_DONE)
-        {
-            bare_metal::info!("I2C slave saddr pending, rx done");
-            unsafe {
-                self.regs()
-                    .i2c24()
-                    .write(|w| w.bits(constants::AST_I2CS_SLAVE_MATCH));
+            {
+                bare_metal::info!(
+                    "I2C slave buffer: WAIT_TX_DMA | SLAVE_MATCH | RX_DONE (status=0x{:08x})",
+                    status
+                );
+                let _sirq_log = self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if status
+                == (constants::AST_I2CS_SADDR_PENDING
+                    | constants::AST_I2CS_WAIT_TX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE)
+                || status
+                    == (constants::AST_I2CS_SADDR_PENDING
+                        | constants::AST_I2CS_WAIT_TX_DMA
+                        | constants::AST_I2CS_SLAVE_MATCH
+                        | constants::AST_I2CS_RX_DONE
+                        | constants::AST_I2CS_STOP)
+            {
+                bare_metal::info!(
+                    "I2C slave buffer: SADDR_PENDING | WAIT_TX_DMA | SLAVE_MATCH | RX_DONE / SADDR_PENDING | WAIT_TX_DMA | SLAVE_MATCH | RX_DONE | STOP (status=0x{:08x})",
+                    status
+                );
+                unsafe {
+                    self.regs()
+                        .i2c24()
+                        .write(|w| w.bits(constants::AST_I2CS_SLAVE_MATCH));
+                }
+
+                let _sirq_log = self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+                self.regs().i2c8c().read().bits();
+
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if status == constants::AST_I2CS_WAIT_TX_DMA {
+                bare_metal::info!("I2C slave buffer: WAIT_TX_DMA (status=0x{:08x})", status);
+                let _sirq_log = self.regs().i2c8c().read().bits();
+
+                return None;
+            } else if status
+                == (constants::AST_I2CS_WAIT_RX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE)
+                || status == (constants::AST_I2CS_WAIT_RX_DMA | constants::AST_I2CS_RX_DONE)
+            {
+                bare_metal::info!(
+                    "I2C slave buffer: WAIT_RX_DMA | SLAVE_MATCH | RX_DONE / WAIT_RX_DMA | RX_DONE (status=0x{:08x})",
+                    status
+                );
+                let sirq_log = self.regs().i2c8c().read().bits();
+                if sirq_log & constants::AST_I2CC_SADDR_HIT != 0 {
+                    self.regs().i2c8c().read().bits();
+                }
+                self.regs().i2c8c().read().bits();
+
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if status == constants::AST_I2CS_STOP {
+                bare_metal::info!("I2C slave buffer: STOP (status=0x{:08x})", status);
+                let _sirq_log = self.regs().i2c8c().read().bits();
+
+                self.arm_slave_receive(&mut cmd);
+                unsafe {
+                    self.regs().i2c28().write(|w| w.bits(cmd));
+                }
+                return Some(SlaveEvent::Stop);
+            } else if status == constants::AST_I2CS_WAIT_RX_DMA {
+                bare_metal::info!("I2C slave buffer: WAIT_RX_DMA (status=0x{:08x})", status);
+                let _sirq_log = self.regs().i2c8c().read().bits();
+                
+                return Some(SlaveEvent::DataReceived {
+                    len: self.slave_rx_len(),
+                });
+            } else if isr != 0 {
+                bare_metal::info!(
+                    "I2C slave buffer: unhandled isr=0x{:08x} status=0x{:08x}",
+                    isr,
+                    status
+                );
             }
-            //isr = self.regs().i2c24().read().bits();
-            //let sirq_log = self.regs().i2c8c().read().bits();
+            None
+        } else if self.xfer_mode == I2cXferMode::DmaMode {
+            if status
+                == (constants::AST_I2CS_SADDR_PENDING
+                    | constants::AST_I2CS_WAIT_RX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP)
+                || status
+                    == (constants::AST_I2CS_SADDR_PENDING
+                        | constants::AST_I2CS_WAIT_RX_DMA
+                        | constants::AST_I2CS_SLAVE_MATCH
+                        | constants::AST_I2CS_RX_DONE)
+            {
+                bare_metal::info!("I2C slave saddr pending, rx done");
+                unsafe {
+                    self.regs()
+                        .i2c24()
+                        .write(|w| w.bits(constants::AST_I2CS_SLAVE_MATCH));
+                }
+                //isr = self.regs().i2c24().read().bits();
+                //let sirq_log = self.regs().i2c8c().read().bits();
 
-            return None;
-        }
-        if status
-            == (constants::AST_I2CS_SLAVE_MATCH
-                | constants::AST_I2CS_RX_DONE
-                | constants::AST_I2CS_STOP)
-        {
-            bare_metal::info!("I2C slave rx done");
-            return None;
-        }
-        if status == constants::AST_I2CS_SLAVE_MATCH {
-            bare_metal::info!("I2C slave address match");
-            return None;
-        }
-        if status
-            == (constants::AST_I2CS_SADDR_PENDING
-                | constants::AST_I2CS_SLAVE_MATCH
-                | constants::AST_I2CS_RX_DONE
-                | constants::AST_I2CS_STOP)
-            || status == (constants::AST_I2CS_SLAVE_MATCH | constants::AST_I2CS_STOP)
-        {
-            bare_metal::info!("I2C slave address match, stop");
-            return None;
-        }
-        if status
-            == (constants::AST_I2CS_WAIT_RX_DMA
-                | constants::AST_I2CS_SLAVE_MATCH
-                | constants::AST_I2CS_RX_DONE
-                | constants::AST_I2CS_STOP)
-        {
-            bare_metal::info!("I2C slave wait RX DMA, stop");
-            return None;
-        }
-        if status == (constants::AST_I2CS_RX_DONE | constants::AST_I2CS_STOP) {
-            bare_metal::info!("I2C slave rx done, stop");
-            return None;
-        }
-        if status
-            == (constants::AST_I2CS_TX_NAK
-                | constants::AST_I2CS_SLAVE_MATCH
-                | constants::AST_I2CS_STOP)
-        {
-            bare_metal::info!("I2C slave TX NAK, match");
-            return None;
-        }
-        if status == (constants::AST_I2CS_TX_NAK | constants::AST_I2CS_STOP) {
-            bare_metal::info!("I2C slave TX NAK");
-            return None;
-        }
-        if status
-            == (constants::AST_I2CS_WAIT_RX_DMA
-                | constants::AST_I2CS_TX_NAK
-                | constants::AST_I2CS_STOP
-                | constants::AST_I2CS_SLAVE_MATCH)
-        {
-            bare_metal::info!("I2C slave wait rx, TX NAK, match");
-            return None;
-        }
-        if status == (constants::AST_I2CS_SLAVE_MATCH | constants::AST_I2CS_WAIT_TX_DMA) {
-            bare_metal::info!("I2C slave wait TX DMA, match");
-            return None;
-        }
-        if status == (constants::AST_I2CS_TX_ACK | constants::AST_I2CS_WAIT_TX_DMA) {
-            bare_metal::info!("I2C slave wait TX ack, wait tx");
-            return None;
-        }
-        if status
-            == (constants::AST_I2CS_WAIT_TX_DMA
-                | constants::AST_I2CS_SLAVE_MATCH
-                | constants::AST_I2CS_RX_DONE
-                | constants::AST_I2CS_STOP)
-        {
-            bare_metal::info!("I2C slave wait TX , match, RX done, stop");
-            return None;
-        }
-        if status
-            == (constants::AST_I2CS_WAIT_TX_DMA
-                | constants::AST_I2CS_SLAVE_MATCH
-                | constants::AST_I2CS_RX_DONE)
-        {
-            bare_metal::info!("I2C slave wait TX, match, RX done");
-            return None;
-        }
-        if status
-            == (constants::AST_I2CS_SADDR_PENDING
-                | constants::AST_I2CS_WAIT_TX_DMA
-                | constants::AST_I2CS_SLAVE_MATCH
-                | constants::AST_I2CS_RX_DONE)
-        {
-            bare_metal::info!("I2C slave SADDR pending, wait TX, match, RX done");
-            return None;
-        }
-        if status
-            == (constants::AST_I2CS_SADDR_PENDING
-                | constants::AST_I2CS_WAIT_TX_DMA
-                | constants::AST_I2CS_SLAVE_MATCH
-                | constants::AST_I2CS_RX_DONE
-                | constants::AST_I2CS_STOP)
-        {
-            bare_metal::info!("I2C slave SADDR pending, wait TX, match, RX done, stop");
-            return None;
-        }
-        if status == constants::AST_I2CS_WAIT_TX_DMA {
-            bare_metal::info!("I2C slave wait TX DMA");
-            return None;
-        }
+                return None;
+            }
+            if status
+                == (constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP)
+            {
+                bare_metal::info!("I2C slave rx done");
+                return None;
+            }
+            if status == constants::AST_I2CS_SLAVE_MATCH {
+                bare_metal::info!("I2C slave address match");
+                return None;
+            }
+            if status
+                == (constants::AST_I2CS_SADDR_PENDING
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP)
+                || status == (constants::AST_I2CS_SLAVE_MATCH | constants::AST_I2CS_STOP)
+            {
+                bare_metal::info!("I2C slave address match, stop");
+                return None;
+            }
+            if status
+                == (constants::AST_I2CS_WAIT_RX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP)
+            {
+                bare_metal::info!("I2C slave wait RX DMA, stop");
+                return None;
+            }
+            if status == (constants::AST_I2CS_RX_DONE | constants::AST_I2CS_STOP) {
+                bare_metal::info!("I2C slave rx done, stop");
+                return None;
+            }
+            if status
+                == (constants::AST_I2CS_TX_NAK
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_STOP)
+            {
+                bare_metal::info!("I2C slave TX NAK, match");
+                return None;
+            }
+            if status == (constants::AST_I2CS_TX_NAK | constants::AST_I2CS_STOP) {
+                bare_metal::info!("I2C slave TX NAK");
+                return None;
+            }
+            if status
+                == (constants::AST_I2CS_WAIT_RX_DMA
+                    | constants::AST_I2CS_TX_NAK
+                    | constants::AST_I2CS_STOP
+                    | constants::AST_I2CS_SLAVE_MATCH)
+            {
+                bare_metal::info!("I2C slave wait rx, TX NAK, match");
+                return None;
+            }
+            if status == (constants::AST_I2CS_SLAVE_MATCH | constants::AST_I2CS_WAIT_TX_DMA) {
+                bare_metal::info!("I2C slave wait TX DMA, match");
+                return None;
+            }
+            if status == (constants::AST_I2CS_TX_ACK | constants::AST_I2CS_WAIT_TX_DMA) {
+                bare_metal::info!("I2C slave wait TX ack, wait tx");
+                return None;
+            }
+            if status
+                == (constants::AST_I2CS_WAIT_TX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP)
+            {
+                bare_metal::info!("I2C slave wait TX , match, RX done, stop");
+                return None;
+            }
+            if status
+                == (constants::AST_I2CS_WAIT_TX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE)
+            {
+                bare_metal::info!("I2C slave wait TX, match, RX done");
+                return None;
+            }
+            if status
+                == (constants::AST_I2CS_SADDR_PENDING
+                    | constants::AST_I2CS_WAIT_TX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE)
+            {
+                bare_metal::info!("I2C slave SADDR pending, wait TX, match, RX done");
+                return None;
+            }
+            if status
+                == (constants::AST_I2CS_SADDR_PENDING
+                    | constants::AST_I2CS_WAIT_TX_DMA
+                    | constants::AST_I2CS_SLAVE_MATCH
+                    | constants::AST_I2CS_RX_DONE
+                    | constants::AST_I2CS_STOP)
+            {
+                bare_metal::info!("I2C slave SADDR pending, wait TX, match, RX done, stop");
+                return None;
+            }
+            if status == constants::AST_I2CS_WAIT_TX_DMA {
+                bare_metal::info!("I2C slave wait TX DMA");
+                return None;
+            }
 
-        if isr != 0 {
-            bare_metal::info!(
-                "I2C slave unhandled slave isr case: isr=0x{:08x} status = 0x{:08x} isr case = 0x{:08x}",
-                isr,
-                status,
-                self.regs().i2c08().read().bits()
-            );
+            if isr != 0 {
+                bare_metal::info!(
+                    "I2C slave unhandled slave isr case: isr=0x{:08x} status = 0x{:08x} isr case = 0x{:08x}",
+                    isr,
+                    status,
+                    self.regs().i2c08().read().bits()
+                );
+            }
+
+            // clear the SIRQ log
+            while self.regs().i2c8c().read().bits() != 0 {}
+
+            None
+        } else {
+            bare_metal::error!("Unknown transfer mode");
+            None
         }
-
-        // clear the SIRQ log
-        while self.regs().i2c8c().read().bits() != 0 {}
-
-        None
     }
 }
