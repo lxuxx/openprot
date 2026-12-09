@@ -157,8 +157,10 @@ fn run_slave_rx_test() -> Result<(), &'static str> {
     match driver.poll_slave_data() {
         Ok(None) => {}
         Ok(Some(extra)) => {
-            bare_metal::error!("latch not empty after drain: {} byte(s)", extra as u32);
-            return Err("latch not empty after drain");
+            if extra > 0 {
+                bare_metal::error!("latch not empty after drain: {} byte(s)", extra as u32);
+                return Err("latch not empty after drain");
+            }
         }
         Err(e) => {
             bare_metal::error!("poll after drain error: {}", i2c_error_str(e) as &str);

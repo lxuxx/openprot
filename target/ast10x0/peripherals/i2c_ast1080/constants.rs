@@ -51,7 +51,7 @@ pub const DMA_MODE_MAX_SIZE: usize = 4096;
 
 /// I2C buffer size register value
 /// Reference: `ast1060_i2c.rs:97`
-pub const I2C_BUF_SIZE: u8 = 0x20;
+pub const I2C_BUF_SIZE: u8 = 0x10;
 
 /// Default timeout in microseconds
 pub const DEFAULT_TIMEOUT_US: u32 = 1_000_000;

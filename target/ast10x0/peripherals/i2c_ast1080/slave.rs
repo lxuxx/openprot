@@ -10,9 +10,6 @@ use super::I2cXferMode;
 
 use super::{constants, controller::Ast1080I2c, error::I2cError};
 
-/// Hardware buffer size (32 bytes / 8 DWORDs)
-const BUFFER_SIZE: usize = 32;
-
 /// Maximum slave receive buffer size (hardware limitation)
 pub const SLAVE_BUFFER_SIZE: usize = 256;
 
@@ -307,13 +304,17 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             // callers that need the full SMBus frame (e.g. MctpI2cEncap::decode)
             // depend on it being present.
             let raw = self.regs().i2c4c().read().srxlenact().bits() as usize;
-            let to_read = raw.min(buffer.len()).min(BUFFER_SIZE);
+            let to_read = raw.min(buffer.len()).min(constants::I2C_BUF_SIZE as usize);
+            bare_metal::info!("slave read raw={} to_read={}", raw, to_read);
 
-            let mut tmp = [0u8; BUFFER_SIZE];
+            let mut tmp = [0u8; constants::I2C_BUF_SIZE as usize];
             self.copy_from_buffer(&mut tmp[..to_read], self.regs().i2c3c().read().bits())?;
             buffer[..to_read].copy_from_slice(&tmp[..to_read]);
 
             // Re-enable RX buffer
+            self.regs()
+                .i2c2c()
+                .write(|w| unsafe { w.bits(u32::from(constants::I2C_BUF_SIZE - 1) << 16 | (1 << 31)) });
             let mut cmd = constants::AST_I2CS_ACTIVE_ALL | constants::AST_I2CS_PKT_MODE_EN;
             cmd |= constants::AST_I2CS_RX_DMA_EN;
             unsafe {
@@ -349,7 +350,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                         .i2c2c()
                         .write(|w| w.srxlen().bits(dma_len | 0x8000));
                 }
-                cmd |= AST_I2CS_RX_DMA_EN;
+                cmd |= constants::AST_I2CS_RX_DMA_EN;
             } else {
                 cmd |= constants::AST_I2CS_RX_DMA_EN;
             }
@@ -359,17 +360,8 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
 
             Ok(to_read)
         } else {
-            // byte mode
-            let byte = self.regs().i2c08().read().rxbytebuffer().bits();
-            if let Some(slot) = buffer.get_mut(0) {
-                *slot = byte;
-            }
-
-            let cmd = constants::AST_I2CS_ACTIVE_ALL;
-            self.regs().i2c28().write(|w| unsafe { w.bits(cmd) });
-
-            self.clear_slave_interrupts();
-            Ok(1)
+            bare_metal::info!("slave read unkown mode {}", self.xfer_mode as u8);
+            Ok(0)
         }
     }
 
@@ -380,7 +372,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
         }
 
         if self.xfer_mode == I2cXferMode::BufferMode {
-            let to_write = data.len().min(BUFFER_SIZE);
+            let to_write = data.len().min(constants::I2C_BUF_SIZE as usize);
 
             // Copy data to buffer
             self.copy_to_buffer(&data[..to_write], self.regs().i2c38().read().bits())?;
@@ -403,7 +395,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             // The DMA buffer is reserved exclusively for slave RX — writing TX data
             // into dma_buf would alias the RX path. This matches base's
             // slave_set_response() pattern (buffs.buff(0) + TX_BUFF_EN).
-            let to_write = data.len().min(BUFFER_SIZE);
+            let to_write = data.len().min(constants::I2C_BUF_SIZE as usize);
             self.copy_to_buffer(&data[..to_write], self.regs().i2c38().read().bits())?;
             #[allow(clippy::cast_possible_truncation)]
             self.regs()
@@ -412,22 +404,15 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
 
             // Arm TX via FIFO and keep RX DMA armed in one atomic i2c28 write.
             let mut cmd = constants::AST_I2CS_ACTIVE_ALL | constants::AST_I2CS_PKT_MODE_EN;
-            cmd |= constants::AST_I2CS_TX_BUFF_EN | AST_I2CS_RX_DMA_EN;
+            cmd |= constants::AST_I2CS_TX_BUFF_EN | constants::AST_I2CS_RX_DMA_EN;
             unsafe {
                 self.regs().i2c28().write(|w| w.bits(cmd));
             }
 
             Ok(to_write)
         } else {
-            // byte mode
-            let cmd = constants::AST_I2CS_ACTIVE_ALL | constants::AST_I2CS_TX_CMD;
-            unsafe {
-                self.regs().i2c08().write(|w| w.bits(u32::from(data[0])));
-                self.regs().i2c28().write(|w| w.bits(cmd));
-            }
-            self.clear_slave_interrupts();
-
-            Ok(1)
+            bare_metal::info!("slave write unkown mode {}", self.xfer_mode as u8);
+            Ok(0)
         }
     }
 
@@ -501,11 +486,6 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                     | constants::AST_I2CS_SLAVE_MATCH
                     | constants::AST_I2CS_RX_DONE
                     | constants::AST_I2CS_STOP)
-                || status
-                    == (constants::AST_I2CS_SADDR_PENDING
-                        | constants::AST_I2CS_WAIT_RX_DMA
-                        | constants::AST_I2CS_SLAVE_MATCH
-                        | constants::AST_I2CS_RX_DONE)
             {
                 bare_metal::info!("I2C slave saddr pending, rx done");
                 unsafe {
