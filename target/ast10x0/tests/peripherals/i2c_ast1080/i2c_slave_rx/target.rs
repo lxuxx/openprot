@@ -13,11 +13,22 @@ use openprot_hal_blocking::i2c_hardware::slave::{I2cSlaveBuffer, I2cSlaveCore};
 
 /// Slave address the test binary listens on.
 const SLAVE_ADDR: u8 = 0x42;
+// Select BufferMode or DmaMode for the same slave RX test.
+const I2C4_MODE: I2cXferMode = I2cXferMode::DmaMode;
+const RX_BUFFER_SIZE: usize = 32;
 
-/// Bus 4 config: standard-speed buffer-mode, no SMBus timeout.
+#[repr(align(4))]
+struct DmaBuffer([u8; RX_BUFFER_SIZE]);
+
+#[unsafe(link_section = ".ram_nc")]
+static mut MASTER_DMA: DmaBuffer = DmaBuffer([0; RX_BUFFER_SIZE]);
+#[unsafe(link_section = ".ram_nc")]
+static mut SLAVE_DMA: DmaBuffer = DmaBuffer([0; RX_BUFFER_SIZE]);
+
+/// Bus 4 config: standard speed, no SMBus timeout.
 const SLAVE_CFG: I2cConfig = I2cConfig {
     speed: I2cSpeed::Standard,
-    xfer_mode: I2cXferMode::BufferMode,
+    xfer_mode: I2C4_MODE,
     multi_master: false,
     smbus_timeout: false,
     smbus_alert: false,
@@ -102,11 +113,27 @@ fn run_slave_rx_test() -> Result<(), &'static str> {
     // SAFETY: this test is the sole owner of I2C4 and its matching buffer.
     let mmio =
         unsafe { Ast1080I2cRegisters::new(ast1080_pac::I2c4::ptr(), ast1080_pac::I2cbuff4::ptr()) };
-    let mut driver =
-        Ast1080I2c::new(mmio, &SLAVE_CFG, |_| core::hint::spin_loop()).map_err(|e| {
-            bare_metal::error!("I2C4 init failed: {:?}", e);
-            "I2C4 init failed"
-        })?;
+    let yield_ns = |_| core::hint::spin_loop();
+    let mut driver = if I2C4_MODE == I2cXferMode::DmaMode {
+        bare_metal::info!("I2C4 slave mode: DMA");
+        let master_dma = &raw mut MASTER_DMA;
+        let slave_dma = &raw mut SLAVE_DMA;
+        // SAFETY: the test runs once and exclusively owns the disjoint buffers.
+        // Initialize the NOLOAD section before borrowing the buffers.
+        let (master_dma, slave_dma) = unsafe {
+            master_dma.write(DmaBuffer([0; RX_BUFFER_SIZE]));
+            slave_dma.write(DmaBuffer([0; RX_BUFFER_SIZE]));
+            (&mut (*master_dma).0, &mut (*slave_dma).0)
+        };
+        Ast1080I2c::new_with_dma(mmio, &SLAVE_CFG, master_dma, slave_dma, yield_ns)
+    } else {
+        bare_metal::info!("I2C4 slave mode: buffer");
+        Ast1080I2c::new(mmio, &SLAVE_CFG, yield_ns)
+    }
+    .map_err(|e| {
+        bare_metal::error!("I2C4 init failed: {:?}", e);
+        "I2C4 init failed"
+    })?;
 
     driver.configure_slave_address(SLAVE_ADDR).map_err(|e| {
         bare_metal::error!(
@@ -141,7 +168,7 @@ fn run_slave_rx_test() -> Result<(), &'static str> {
     bare_metal::info!("Slave RX event reports {} byte(s)", rx_len as u32);
 
     // Phase D — drain the hardware buffer and print the received bytes.
-    let mut rx = [0u8; 32];
+    let mut rx = [0u8; RX_BUFFER_SIZE];
     let read_len = rx_len.min(rx.len());
     let n = driver.read_slave_buffer(&mut rx[..read_len]).map_err(|e| {
         bare_metal::error!("read_slave_buffer failed: {}", i2c_error_str(e) as &str);
