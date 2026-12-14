@@ -29,7 +29,7 @@ use super::error::I2cError;
 use super::slave::{SlaveConfig, SlaveEvent};
 
 /// Internal hardware buffer for adapter operations
-const ADAPTER_BUFFER_SIZE: usize = 32;
+const ADAPTER_BUFFER_SIZE: usize = 16;
 
 /// Target adapter that bridges hardware events to [`TargetCallbacks`].
 ///

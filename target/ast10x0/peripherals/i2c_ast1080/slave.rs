@@ -377,14 +377,14 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             self.copy_to_buffer(&data[..to_write], self.regs().i2c38().read().bits())?;
 
             // Set transfer length
-            #[allow(clippy::cast_possible_truncation)]
+            let tx_len = u32::try_from(to_write - 1).map_err(|_| I2cError::Invalid)?;
             self.regs()
-                .i2c0c()
-                .write(|w| unsafe { w.bits(u32::from((to_write - 1) as u8) << 8) });
+                .i2c2c()
+                .write(|w| unsafe { w.bits(tx_len | (1 << 15)) });
 
             // Arm TX and keep RX armed in one atomic i2c28 write.
             let mut cmd = constants::AST_I2CS_ACTIVE_ALL | constants::AST_I2CS_PKT_MODE_EN;
-            cmd |= constants::AST_I2CS_TX_BUFF_EN | constants::AST_I2CS_RX_DMA_EN;
+            cmd |= constants::AST_I2CS_TX_DMA_EN | constants::AST_I2CS_RX_DMA_EN;
             unsafe {
                 self.regs().i2c28().write(|w| w.bits(cmd));
             }
@@ -396,14 +396,14 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             // slave_set_response() pattern (buffs.buff(0) + TX_BUFF_EN).
             let to_write = data.len().min(constants::I2C_BUF_SIZE as usize);
             self.copy_to_buffer(&data[..to_write], self.regs().i2c38().read().bits())?;
-            #[allow(clippy::cast_possible_truncation)]
+            let tx_len = u32::try_from(to_write - 1).map_err(|_| I2cError::Invalid)?;
             self.regs()
-                .i2c0c()
-                .write(|w| unsafe { w.bits(u32::from((to_write - 1) as u8) << 8) });
+                .i2c2c()
+                .write(|w| unsafe { w.bits(tx_len | (1 << 15)) });
 
             // Arm TX via FIFO and keep RX DMA armed in one atomic i2c28 write.
             let mut cmd = constants::AST_I2CS_ACTIVE_ALL | constants::AST_I2CS_PKT_MODE_EN;
-            cmd |= constants::AST_I2CS_TX_BUFF_EN | constants::AST_I2CS_RX_DMA_EN;
+            cmd |= constants::AST_I2CS_TX_DMA_EN | constants::AST_I2CS_RX_DMA_EN;
             unsafe {
                 self.regs().i2c28().write(|w| w.bits(cmd));
             }
@@ -644,7 +644,9 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                 );
                 let _sirq_log = self.regs().i2c8c().read().bits();
 
-                return None;
+                return Some(SlaveEvent::DataSent{
+                    len: constants::I2C_BUF_SIZE as usize
+                });
             } else if status == (constants::AST_I2CS_SLAVE_MATCH | constants::AST_I2CS_WAIT_RX_DMA)
             {
                 bare_metal::info!(
@@ -665,7 +667,9 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                 );
                 let _sirq_log = self.regs().i2c8c().read().bits();
 
-                return Some(SlaveEvent::ReadRequest);
+                return Some(SlaveEvent::DataSent{
+                    len: constants::I2C_BUF_SIZE as usize
+                });
             } else if status
                 == (constants::AST_I2CS_WAIT_TX_DMA
                     | constants::AST_I2CS_SLAVE_MATCH
@@ -694,8 +698,9 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                 let _sirq_log = self.regs().i2c8c().read().bits();
                 self.regs().i2c8c().read().bits();
 
-                return Some(SlaveEvent::DataReceived {
-                    len: self.slave_rx_len(),
+                return Some(SlaveEvent::DataReceivedAndSent {
+                    rx_len: self.slave_rx_len(),
+                    tx_len: constants::I2C_BUF_SIZE as usize,
                 });
             } else if status
                 == (constants::AST_I2CS_SADDR_PENDING
@@ -734,14 +739,17 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                 self.regs().i2c8c().read().bits();
                 self.regs().i2c8c().read().bits();
 
-                return Some(SlaveEvent::DataReceived {
-                    len: self.slave_rx_len(),
+                return Some(SlaveEvent::DataReceivedAndSent {
+                    rx_len: self.slave_rx_len(),
+                    tx_len: constants::I2C_BUF_SIZE as usize,
                 });
             } else if status == constants::AST_I2CS_WAIT_TX_DMA {
                 bare_metal::info!("I2C slave buffer: WAIT_TX_DMA (status=0x{:08x})", status);
                 let _sirq_log = self.regs().i2c8c().read().bits();
 
-                return None;
+                return Some(SlaveEvent::DataSent{
+                    len: constants::I2C_BUF_SIZE as usize
+                });
             } else if status
                 == (constants::AST_I2CS_WAIT_RX_DMA
                     | constants::AST_I2CS_SLAVE_MATCH

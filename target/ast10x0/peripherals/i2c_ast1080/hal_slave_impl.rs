@@ -19,6 +19,7 @@ use embedded_hal::i2c::SevenBitAddress;
 use openprot_hal_blocking::i2c_hardware::I2cBusRecovery;
 use openprot_hal_blocking::i2c_hardware::slave::{I2cIsrEvent, I2cSlaveBuffer, I2cSlaveCore};
 
+use super::constants;
 use super::controller::Ast1080I2c;
 use super::error::I2cError;
 use super::slave::{SlaveConfig, SlaveEvent};
@@ -100,9 +101,9 @@ impl<Y: FnMut(u32)> I2cSlaveBuffer<SevenBitAddress> for Ast1080I2c<'_, Y> {
         Ok(())
     }
 
-    /// AST1080 slave uses the 32-byte packet-mode buffer.
+    /// Capacity of the slave TX packet buffer in bytes.
     fn tx_buffer_space(&self) -> Result<usize, Self::Error> {
-        Ok(32)
+        Ok(usize::from(constants::I2C_BUF_SIZE))
     }
 
     /// Coarse: the driver does not expose an exact pending count without
