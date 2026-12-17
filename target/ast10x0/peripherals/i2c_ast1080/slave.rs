@@ -210,7 +210,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                         .i2c2c()
                         .write(|w| w.srxlen().bits(dma_len | 0x8000));
                 }
-                cmd |= AST_I2CS_RX_DMA_EN;
+                cmd |= constants::AST_I2CS_RX_DMA_EN;
             } else {
                 // No DMA buffer provided — fall back to buffer mode.
                 cmd |= constants::AST_I2CS_RX_DMA_EN;
@@ -390,25 +390,27 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             }
             Ok(to_write)
         } else if self.xfer_mode == I2cXferMode::DmaMode {
-            // Slave TX always uses the 32-byte hardware FIFO, even in DMA mode.
-            // The DMA buffer is reserved exclusively for slave RX — writing TX data
-            // into dma_buf would alias the RX path. This matches base's
-            // slave_set_response() pattern (buffs.buff(0) + TX_BUFF_EN).
-            let to_write = data.len().min(constants::I2C_BUF_SIZE as usize);
-            self.copy_to_buffer(&data[..to_write], self.regs().i2c38().read().bits())?;
-            let tx_len = u32::try_from(to_write - 1).map_err(|_| I2cError::Invalid)?;
+            if let Some(first_byte) = self
+                .slave_dma_buf
+                .as_deref_mut()
+                .and_then(|buf| buf.first_mut())
+            {
+                *first_byte = data[0];
+                // SAFETY: first_byte points to the byte just written in the DMA buffer.
+                let _ = unsafe { core::ptr::read_volatile(first_byte) };
+            }
+
             self.regs()
                 .i2c2c()
-                .write(|w| unsafe { w.bits(tx_len | (1 << 15)) });
+                .write(|w| unsafe { w.bits(1 << 15) });
 
             // Arm TX via FIFO and keep RX DMA armed in one atomic i2c28 write.
-            let mut cmd = constants::AST_I2CS_ACTIVE_ALL | constants::AST_I2CS_PKT_MODE_EN;
-            cmd |= constants::AST_I2CS_TX_DMA_EN | constants::AST_I2CS_RX_DMA_EN;
+            let cmd = constants::AST_I2CS_ACTIVE_ALL | constants::AST_I2CS_PKT_MODE_EN | constants::AST_I2CS_TX_DMA_EN;
             unsafe {
                 self.regs().i2c28().write(|w| w.bits(cmd));
             }
 
-            Ok(to_write)
+            Ok(1)
         } else {
             bare_metal::info!("slave write unkown mode {}", self.xfer_mode as u8);
             Ok(0)
@@ -936,7 +938,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                 unsafe {
                     self.regs().i2c28().write(|w| w.bits(cmd));
                 }
-                return Some(SlaveEvent::Stop);
+                return Some(SlaveEvent::WriteRequest);
             }
             if status == (constants::AST_I2CS_SLAVE_MATCH | constants::AST_I2CS_WAIT_TX_DMA) {
                 bare_metal::info!(
@@ -948,20 +950,17 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                         .i2c28()
                         .write(|w| w.bits(cmd | constants::AST_I2CS_TX_DMA_EN));
                 }
-                return Some(SlaveEvent::ReadRequest);
+                return Some(SlaveEvent::DataSent {
+                    len: constants::I2C_BUF_SIZE as usize,
+                });
             }
             if status == (constants::AST_I2CS_TX_ACK | constants::AST_I2CS_WAIT_TX_DMA) {
                 bare_metal::info!(
                     "I2C slave DMA: TX_ACK | WAIT_TX_DMA (status=0x{:08x})",
                     status
                 );
-                unsafe {
-                    self.regs()
-                        .i2c28()
-                        .write(|w| w.bits(cmd | constants::AST_I2CS_TX_DMA_EN));
-                }
                 return Some(SlaveEvent::DataSent {
-                    len: usize::from(self.regs().i2c4c().read().stxlenact().bits()),
+                    len: 1,
                 });
             }
             if status
@@ -974,7 +973,10 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                     "I2C slave DMA: WAIT_TX_DMA | SLAVE_MATCH | RX_DONE | STOP (status=0x{:08x})",
                     status
                 );
-                return None;
+                return Some(SlaveEvent::DataReceivedAndSent {
+                    rx_len: self.slave_rx_len(),
+                    tx_len: constants::I2C_BUF_SIZE as usize,
+                });
             }
             if status
                 == (constants::AST_I2CS_WAIT_TX_DMA
@@ -985,7 +987,10 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                     "I2C slave DMA: WAIT_TX_DMA | SLAVE_MATCH | RX_DONE (status=0x{:08x})",
                     status
                 );
-                return None;
+                return Some(SlaveEvent::DataReceivedAndSent {
+                    rx_len: self.slave_rx_len(),
+                    tx_len: constants::I2C_BUF_SIZE as usize,
+                });
             }
             if status
                 == (constants::AST_I2CS_SADDR_PENDING
@@ -997,7 +1002,15 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                     "I2C slave DMA: SADDR_PENDING | WAIT_TX_DMA | SLAVE_MATCH | RX_DONE (status=0x{:08x})",
                     status
                 );
-                return None;
+                unsafe {
+                    self.regs()
+                        .i2c24()
+                        .write(|w| w.bits(constants::AST_I2CS_SLAVE_MATCH));
+                }
+                return Some(SlaveEvent::DataReceivedAndSent {
+                    rx_len: self.slave_rx_len(),
+                    tx_len: constants::I2C_BUF_SIZE as usize,
+                });
             }
             if status
                 == (constants::AST_I2CS_SADDR_PENDING
@@ -1010,11 +1023,21 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                     "I2C slave DMA: SADDR_PENDING | WAIT_TX_DMA | SLAVE_MATCH | RX_DONE | STOP (status=0x{:08x})",
                     status
                 );
-                return None;
+                unsafe {
+                    self.regs()
+                        .i2c24()
+                        .write(|w| w.bits(constants::AST_I2CS_SLAVE_MATCH));
+                }
+                return Some(SlaveEvent::DataReceivedAndSent {
+                    rx_len: self.slave_rx_len(),
+                    tx_len: constants::I2C_BUF_SIZE as usize,
+                });
             }
             if status == constants::AST_I2CS_WAIT_TX_DMA {
                 bare_metal::info!("I2C slave DMA: WAIT_TX_DMA (status=0x{:08x})", status);
-                return None;
+                return Some(SlaveEvent::DataSent{
+                    len: constants::I2C_BUF_SIZE as usize,
+                });
             }
 
             if isr != 0 {
