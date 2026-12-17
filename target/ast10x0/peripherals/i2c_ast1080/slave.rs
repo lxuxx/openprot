@@ -955,10 +955,10 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
                 });
             }
             if status == (constants::AST_I2CS_TX_ACK | constants::AST_I2CS_WAIT_TX_DMA) {
-                bare_metal::info!(
-                    "I2C slave DMA: TX_ACK | WAIT_TX_DMA (status=0x{:08x})",
-                    status
-                );
+                // bare_metal::info!(
+                //     "I2C slave DMA: TX_ACK | WAIT_TX_DMA (status=0x{:08x})",
+                //     status
+                // );
                 return Some(SlaveEvent::DataSent {
                     len: 1,
                 });
@@ -1041,12 +1041,12 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
             }
 
             if isr != 0 {
-                bare_metal::info!(
-                    "I2C slave DMA: unhandled isr=0x{:08x} status=0x{:08x} I2C08=0x{:08x}",
-                    isr,
-                    status,
-                    self.regs().i2c08().read().bits()
-                );
+                // bare_metal::info!(
+                //     "I2C slave DMA: unhandled isr=0x{:08x} status=0x{:08x} I2C08=0x{:08x}",
+                //     isr,
+                //     status,
+                //     self.regs().i2c08().read().bits()
+                // );
             }
 
             // clear the SIRQ log

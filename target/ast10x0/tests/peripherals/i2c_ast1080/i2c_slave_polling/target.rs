@@ -110,6 +110,18 @@ fn run_slave_polling_test() -> Result<(), &'static str> {
     bare_metal::info!("=== AST1080 I2C slave polling test (Bus 4, addr 0x42) ===");
 
     setup::prepare_i2c(ast10x0_scu_ast1080_pinctrl::pinctrl::PINCTRL_I2C4)?;
+
+    // SAFETY: this standalone test owns the SCU registers.
+    let scu = unsafe { &*ast1080_pac::Scu::ptr() };
+    // DMA cache setup before initializing DMA buffers.
+    scu.scu910().write(|w| unsafe { w.bits(0) });
+    scu.scu918().write(|w| unsafe { w.bits(0) });
+    bare_metal::info!(
+        "SCU910=0x{:08x} SCU918=0x{:08x}",
+        scu.scu910().read().bits(),
+        scu.scu918().read().bits()
+    );
+
     // SAFETY: this test is the sole owner of I2C4 and its matching buffer.
     let mmio =
         unsafe { Ast1080I2cRegisters::new(ast1080_pac::I2c4::ptr(), ast1080_pac::I2cbuff4::ptr()) };
@@ -171,8 +183,7 @@ fn run_slave_polling_test() -> Result<(), &'static str> {
 fn slave_event_loop<Y: FnMut(u32)>(driver: &mut Ast1080I2c<'_, Y>) -> Result<(), &'static str> {
     use ast10x0_i2c_ast1080::SlaveEvent;
 
-    const TEST_PATTERN_READ: [u8; 4] = [0xaa, 0xbb, 0xcc, 0xdd];
-    let mut tx_index = 0;
+    let mut tx_data = 0xaa;
     let mut transaction_count = 0u32;
     let mut poll_count = 0u32;
 
@@ -196,12 +207,12 @@ fn slave_event_loop<Y: FnMut(u32)>(driver: &mut Ast1080I2c<'_, Y>) -> Result<(),
                 }
                 SlaveEvent::DataSent { len: _ } => {
                     // bare_metal::info!("SlaveEvent::DataSent {} byte(s)", len as u32);
-                    let byte = TEST_PATTERN_READ[tx_index];
+                    let byte = tx_data;
                     driver.slave_write(&[byte]).map_err(|e| {
                         bare_metal::error!("slave_write failed: {}", i2c_error_str(e));
                         "slave_write failed"
                     })?;
-                    tx_index = (tx_index + 1) % TEST_PATTERN_READ.len();
+                    tx_data = tx_data.wrapping_add(1);
                     // bare_metal::info!("Slave queued TX byte: {:02x}", u32::from(byte));
                     transaction_count += 1;
                 }
@@ -221,12 +232,12 @@ fn slave_event_loop<Y: FnMut(u32)>(driver: &mut Ast1080I2c<'_, Y>) -> Result<(),
                             bare_metal::info!("RX +0x{:02x}: {:02x}", offset as u32, u32::from(byte));
                         }
                     }
-                    let byte = TEST_PATTERN_READ[tx_index];
+                    let byte = tx_data;
                     driver.slave_write(&[byte]).map_err(|e| {
                         bare_metal::error!("slave_write failed: {}", i2c_error_str(e));
                         "slave_write failed"
                     })?;
-                    tx_index = (tx_index + 1) % TEST_PATTERN_READ.len();
+                    tx_data = tx_data.wrapping_add(1);
                     // bare_metal::info!("Slave queued TX byte: {:02x}", u32::from(byte));
                     transaction_count += 1;
                 }
