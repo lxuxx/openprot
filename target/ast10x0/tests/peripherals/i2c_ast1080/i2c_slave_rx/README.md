@@ -1,47 +1,40 @@
 # AST1080 I2C slave receive test
 
-Bare-metal port of `i2c/i2c_slave_rx`, with a slave image and a companion
-master image. Both use the AST1080 driver directly and the shared AST1080
-startup/UART runtime.
+The test runs I2C4 as a slave at seven-bit address `0x42`. An external
+master sends the write. The [I2C master read/write test](../i2c_master_rw/README.md)
+is built separately and uses an EEPROM-style target at `0x40`.
 
 ## Build
 
 ```bash
 bazelisk build --platforms=//target/ast10x0 \
-  //target/ast10x0/tests/peripherals/i2c_ast1080/i2c_slave_rx:i2c_slave_rx \
-  //target/ast10x0/tests/peripherals/i2c_ast1080/i2c_slave_rx:master
+  //target/ast10x0/tests/peripherals/i2c_ast1080/i2c_slave_rx:i2c_slave_rx
 ```
 
-The package's directory under `bazel-bin` contains `i2c_slave_rx.elf`,
-`i2c_slave_rx.bin`, `master.elf`, and `master.bin`.
+The package directory under `bazel-bin` contains `i2c_slave_rx.elf`
+and `i2c_slave_rx.bin`.
 
-## Hardware procedure
+## Hardware setup
 
-1. Connect master-board I2C2 SCL/SDA to slave-board I2C0 SCL/SDA,
-   respectively, and connect ground between the boards. Use appropriate
-   pull-ups and compatible I/O voltages.
-2. Configure a 50 MHz I2C APB clock on both boards. Configure UART12/BMC-UART
-   clocks, pinmux, baud rate, and line format for the shared console runtime.
-3. Load `i2c_slave_rx.bin` into the slave board's SRAM at address zero and
-   start through its vector table. Wait for `SLAVE READY addr=0x42`.
-4. Load and start `master.bin` on the other board in the same way.
+Connect I2C4 SCL, SDA, and ground to the external device with compatible
+I/O voltages and suitable pull-ups. Configure a 100 MHz I2C APB input
+to match `ClockConfig::ast1080_default()` and configure UART12/BMC-UART
+for console output. The image configures I2C4 pinmux, resets the shared
+I2C block, and uses Standard speed with SMBus timeout disabled. Keep the
+other I2C ports idle. For DMA mode, the board must provide non-cacheable
+SRAM for the buffers in `.ram_nc`.
 
-The slave initializes I2C0 pinmux; the master initializes I2C2 pinmux.
-Each image resets/enables the shared I2C block on its board.
-No other I2C bus may be active. The test uses Standard speed and the 32-byte
-hardware buffer, with SMBus timeout disabled.
+Load the selected binary into SRAM at address zero and start through its
+vector table.
 
-The master writes `DE AD BE EF` to seven-bit address `0x42`. Alternatively,
-an external master can perform this single write after the slave is ready.
-The slave expects `84 DE AD BE EF`: the driver's save-address setting
-prepends the write address byte. It checks the reported and drained lengths,
-payload contents, an empty receive latch after draining, and slave disable.
+## Slave receive test
 
-Both images print `TEST_RESULT:PASS` or `TEST_RESULT:FAIL`. Master PASS only
-confirms its write succeeded; slave PASS confirms receive validation.
-The slave waits indefinitely for the external write, matching the reference
-test. Reset/reload both images before repeating.
+Set `I2C4_MODE` in [target.rs](target.rs) to `DmaMode` (the default) or
+`BufferMode`. Start `i2c_slave_rx.bin`, wait for `SLAVE READY addr=0x42`
+and the register dump, then send one write from an external master to
+`0x42`.
 
-Building does not flash or execute the images. Actual transfers still require
-hardware validation of the AST1080 driver's inherited buffer/status bit
-definitions.
+The image waits for an RX event, prints the event length and the actual
+bytes drained, checks the receive latch, and disables slave mode.
+`TEST_RESULT:PASS` confirms the receive and shutdown steps completed.
+Check the byte count and payload in the UART log.
