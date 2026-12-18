@@ -44,7 +44,7 @@ pub struct Ast1080I2c<'a, Y: FnMut(u32)> {
     pub(crate) completion: bool,
     /// Master DMA staging buffer (non-cached SRAM, caller-owned)
     pub(crate) master_dma_buf: Option<&'a mut [u8]>,
-    /// Slave DMA buffer for slave RX (non-cached SRAM, caller-owned)
+    /// Shared slave TX/RX DMA buffer (non-cached SRAM, caller-owned)
     pub(crate) slave_dma_buf: Option<&'a mut [u8]>,
     /// Cooperative yield invoked between status polls in
     /// [`wait_completion`]. Argument is the suggested wait window in
@@ -107,11 +107,12 @@ impl<'a, Y: FnMut(u32)> Ast1080I2c<'a, Y> {
     /// Create I2C instance with DMA mode support.
     ///
     /// Like [`new`] but also attaches separate master and slave DMA buffers.
-    /// Both buffers must reside in non-cached SRAM (e.g. `#[link_section = ".ram_nc"]`)
+    /// Both buffers must reside in SRAM configured as non-cacheable by the board
     /// so that the DMA engine and CPU see the same data without cache maintenance.
+    /// A linker section such as `.ram_nc` only controls placement.
     ///
     /// - `master_dma_buf`: staging buffer for master TX/RX DMA (up to 4096 B)
-    /// - `slave_dma_buf`: receive buffer for slave RX DMA (256 B recommended)
+    /// - `slave_dma_buf`: shared buffer for slave TX and RX DMA
     pub fn new_with_dma(
         mmio: Ast1080I2cRegisters,
         config: &I2cConfig,
@@ -274,7 +275,7 @@ impl<'a, Y: FnMut(u32)> Ast1080I2c<'a, Y> {
             != 0
     }
 
-    /// Wait for completion with timeout (visible to master/transfer modules).
+    /// Wait for completion using the supplied poll iteration limit.
     /// Calls the caller-supplied `yield_ns` closure between status polls.
     pub(crate) fn wait_completion(&mut self, timeout_us: u32) -> Result<(), I2cError> {
         let mut timeout = timeout_us;

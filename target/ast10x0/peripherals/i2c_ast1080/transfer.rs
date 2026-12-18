@@ -77,7 +77,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
         }
     }
 
-    /// Start transfer in buffer mode (up to 32 bytes)
+    /// Start a single buffer-mode chunk (up to 16 bytes).
     ///
     /// Buffer mode uses packet mode with hardware buffer for multi-byte transfers.
     /// All command bits go to i2c18 in a single write.

@@ -31,7 +31,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
         self.regs().i2c18().modify(|_, w| w.busrecovery().set_bit());
 
         // Wait for recovery completion
-        let mut timeout = 100_000; // 100ms
+        let mut timeout = 100_000; // Poll iteration limit.
         while timeout > 0 {
             let status = self.regs().i2c14().read().bits();
 

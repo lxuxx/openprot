@@ -3,11 +3,8 @@
 
 //! RAII teardown for in-flight master DMA transactions.
 //!
-//! A master DMA transfer arms the engine as an AHB bus master pointed at a
-//! buffer in shared `.ram_nc`. If the transfer times out, returning an error
-//! without stopping the engine leaves it free to keep writing into that buffer
-//! (issue #359). This port retains the base driver
-//! controller soft-reset teardown.
+//! If a master DMA transfer times out, the controller can keep accessing
+//! the DMA buffer. The abort path soft-resets the controller.
 //!
 //! [`ArmedDma`] makes that teardown a property of the type system: constructing
 //! it arms the engine, and its [`Drop`] soft-resets the controller
@@ -37,7 +34,7 @@ pub(crate) struct ArmedDma {
 
 impl ArmedDma {
     // The PAC groups each length and its write-enable bit into one u16 field.
-    // Retain the base driver's bit-15 length-write enable.
+    // Bit 15 of each field enables the length update.
     /// Arm a TX DMA transaction: program i2c1c (len-1) + i2c30 (base addr).
     pub(crate) fn arm_tx(mmio: Ast1080I2cRegisters, phy_addr: u32, len: usize) -> Self {
         #[allow(clippy::cast_possible_truncation)]

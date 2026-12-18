@@ -3,11 +3,6 @@
 
 //! Hardware constants for AST1080 I2C controller
 //!
-//! # Reference Implementation
-//!
-//! Constants derived from the original working code:
-//! - **aspeed-rust/src/i2c/ast1060_i2c.rs** lines 55-100
-//!
 //! # Register Map (New Register Definition Mode)
 //!
 //! | Offset | Register | Description |
@@ -26,7 +21,7 @@
 //! - **i2c18**: Command register - write all command bits here
 //! - **i2c14**: Status register - read status, write to clear interrupts
 //! - **i2c08**: Byte data register for byte mode (`tx_byte_buffer`, `rxbytebuffer`)
-//! - **i2c0c**: Buffer size register for buffer mode (`tx_data_byte_count`, `rx_pool_buffer_size`)
+//! - **i2c1c / i2c2c**: Master / slave buffer-mode length settings
 
 /// HPLL frequency (1 `GHz`)
 pub const HPLL_FREQ: u32 = 1_000_000_000;
@@ -43,16 +38,16 @@ pub const I2C_FAST_MODE_HZ: u32 = 400_000;
 /// Fast-plus mode speed (1 `MHz`)
 pub const I2C_FAST_PLUS_MODE_HZ: u32 = 1_000_000;
 
-/// Buffer mode maximum size (32 bytes)
+/// Maximum bytes per buffer-mode chunk in the driver layout.
 pub const BUFFER_MODE_SIZE: usize = 16;
 
-/// DMA mode maximum transfer size (4096 bytes, retained from the base driver)
+/// Maximum bytes per master DMA chunk.
 pub const DMA_MODE_MAX_SIZE: usize = 4096;
 
-/// I2C buffer size
+/// Buffer-mode window size for one slave transfer direction, in bytes.
 pub const I2C_BUF_SIZE: u8 = 0x10;
 
-/// Default timeout in microseconds
+/// Default master completion poll limit, in iterations.
 pub const DEFAULT_TIMEOUT_US: u32 = 1_000_000;
 
 /// Secondary timeout (loop iterations) for waiting on the master engine to
@@ -65,7 +60,6 @@ pub const MAX_RETRY_ATTEMPTS: u32 = 3;
 
 // ============================================================================
 // Register bit definitions
-// Reference: aspeed-rust/src/i2c/ast1060_i2c.rs lines 55-100
 // ============================================================================
 
 // Function Control Register (I2CC00)
@@ -75,13 +69,10 @@ pub const AST_I2CC_SLAVE_EN: u32 = 1 << 1;
 pub const AST_I2CC_MASTER_EN: u32 = 1 << 0;
 /// Disable multi-master capability
 pub const AST_I2CC_MULTI_MASTER_DIS: u32 = 1 << 15;
-/// Enable save address byte into buffer for Slave Packet mode receive command (I2CC00 bit 20)
-/// As in the AST1060 base driver, when this bit is set, the slave address byte
-/// is saved into the receive buffer in slave packet mode.
+/// Save the slave address byte in the packet-mode receive buffer (I2C00 bit 20).
 pub const AST_I2CC_SLAVE_PKT_SAVE_ADDR: u32 = 1 << 20;
 
 // Master Command Register (I2CM18) bit definitions
-// Reference: ast1060_i2c.rs:58-69
 /// Enable packet mode
 pub const AST_I2CM_PKT_EN: u32 = 1 << 16;
 /// Enable RX DMA mode
@@ -104,7 +95,6 @@ pub const AST_I2CM_TX_CMD: u32 = 1 << 1;
 pub const AST_I2CM_START_CMD: u32 = 1 << 0;
 
 // Master Interrupt Status Register (I2CM14) bit definitions
-// Reference: ast1060_i2c.rs:71-77
 // NOTE: These bits overlap with command bits but have different meanings when read from i2c14
 /// SCL low timeout
 pub const AST_I2CM_SCL_LOW_TO: u32 = 1 << 6;
@@ -122,7 +112,6 @@ pub const AST_I2CM_TX_NAK: u32 = 1 << 1;
 pub const AST_I2CM_TX_ACK: u32 = 1 << 0;
 
 // Packet mode status (I2CM14 bits 12-17)
-// Reference: ast1060_i2c.rs:86-92
 /// Packet mode error
 pub const AST_I2CM_PKT_ERROR: u32 = 1 << 17;
 /// Packet mode done

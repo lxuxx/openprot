@@ -20,7 +20,7 @@ SCU220/224 bit 15, enables its clock using SCU240/244 bit 15, and calls
 control, and the `0xC622_0904` clock-divider configuration.
 
 For Standard, Fast, Fast-plus, and DMA-fast modes, it constructs
-`Ast1080I2c` and checks I2C00, I2C04, and I2C10 for master enable,
+`Ast1080I2c` and checks I2C00, I2C04, I2C10, and I2C74 for master enable,
 auto-release, multi-master configuration, timing, SMBus timeout, and
 interrupt enables. Failures print register diagnostics.
 
@@ -32,11 +32,16 @@ are issued; the local buffers are never given to an active DMA engine.
 Load the raw binary into SRAM at address zero and start through its vector
 table, matching the other AST1080 bare-metal tests. The loader must configure:
 
-- A 50 MHz I2C APB clock matching the test's static timing expectations.
+- An I2C APB input matching the clock supplied to the driver.
 - UART12/BMC-UART clocks, pinmux, baud rate, and line format.
 
 The test resets the shared I2C block, so all I2C buses must be idle and owned
 by this firmware. No external I2C target is required.
+
+The test currently uses the driver's 100 MHz default, while
+`expected_timing()` still contains the 50 MHz expectations. The timing
+checks can fail as written. The expected timing and the driver clock
+configuration need to use the same APB rate.
 
 UART output ends in `TEST_RESULT:PASS` or `TEST_RESULT:FAIL`. Building does
 not upload or execute the firmware. This directory uses the shared SRAM

@@ -205,23 +205,23 @@ fn slave_event_loop<Y: FnMut(u32)>(driver: &mut Ast1080I2c<'_, Y>) -> Result<(),
                 SlaveEvent::ReadRequest => {
                     bare_metal::info!("SlaveEvent::ReadRequest");
                 }
-                SlaveEvent::DataSent { len: _ } => {
-                    // bare_metal::info!("SlaveEvent::DataSent {} byte(s)", len as u32);
+                SlaveEvent::DataSent { len } => {
+                    bare_metal::info!("SlaveEvent::DataSent {} byte(s)", len as u32);
                     let byte = tx_data;
                     driver.slave_write(&[byte]).map_err(|e| {
                         bare_metal::error!("slave_write failed: {}", i2c_error_str(e));
                         "slave_write failed"
                     })?;
                     tx_data = tx_data.wrapping_add(1);
-                    // bare_metal::info!("Slave queued TX byte: {:02x}", u32::from(byte));
+                    bare_metal::info!("Slave queued TX byte: {:02x}", u32::from(byte));
                     transaction_count += 1;
                 }
-                SlaveEvent::DataReceivedAndSent { rx_len, tx_len: _ } => {
-                    // bare_metal::info!(
-                    //     "SlaveEvent::DataReceivedAndSent rx_len={} tx_len={}",
-                    //     rx_len as u32,
-                    //     tx_len as u32
-                    // );
+                SlaveEvent::DataReceivedAndSent { rx_len, tx_len } => {
+                    bare_metal::info!(
+                        "SlaveEvent::DataReceivedAndSent rx_len={} tx_len={}",
+                        rx_len as u32,
+                        tx_len as u32
+                    );
                     if rx_len > 0 {
                         let mut buf = [0u8; RX_BUFFER_SIZE];
                         let n = driver.slave_read(&mut buf).map_err(|e| {
@@ -229,7 +229,11 @@ fn slave_event_loop<Y: FnMut(u32)>(driver: &mut Ast1080I2c<'_, Y>) -> Result<(),
                             "slave_read failed"
                         })?;
                         for (offset, &byte) in buf[..n].iter().enumerate() {
-                            bare_metal::info!("RX +0x{:02x}: {:02x}", offset as u32, u32::from(byte));
+                            bare_metal::info!(
+                                "RX +0x{:02x}: {:02x}",
+                                offset as u32,
+                                u32::from(byte)
+                            );
                         }
                     }
                     let byte = tx_data;
@@ -238,7 +242,7 @@ fn slave_event_loop<Y: FnMut(u32)>(driver: &mut Ast1080I2c<'_, Y>) -> Result<(),
                         "slave_write failed"
                     })?;
                     tx_data = tx_data.wrapping_add(1);
-                    // bare_metal::info!("Slave queued TX byte: {:02x}", u32::from(byte));
+                    bare_metal::info!("Slave queued TX byte: {:02x}", u32::from(byte));
                     transaction_count += 1;
                 }
                 SlaveEvent::Stop => {

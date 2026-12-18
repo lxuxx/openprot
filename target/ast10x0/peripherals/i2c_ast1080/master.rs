@@ -3,30 +3,11 @@
 
 //! Master mode operations
 //!
-//! # Reference Implementation
-//!
-//! This follows the transfer logic from the original working code:
-//! - **aspeed-rust/src/i2c/ast1060_i2c.rs** lines 960-1120
-//!   - `aspeed_i2c_read()` - RX command building for byte/buffer/DMA modes
-//!   - `aspeed_i2c_write()` - TX command building for byte/buffer/DMA modes
-//!   - `i2c_aspeed_transfer()` - Main transfer entry point
-//!
-//! # Key Register Usage
-//!
-//! - **i2c18** (Master Command Register): All command bits written here
-//!   - Command: `PKT_EN | pkt_addr(addr) | START_CMD | TX/RX_CMD | BUFF_EN | STOP_CMD`
-//!   - Reference: `ast1060_i2c.rs:1024` and `ast1060_i2c.rs:1107`
-//!
-//! - **i2c08** (Byte Buffer Register): TX/RX byte data for byte mode
-//!   - `tx_byte_buffer()`: Write byte to transmit (`ast1060_i2c.rs:1101`)
-//!   - `rxbytebuffer()`: Read received byte (`ast1060_i2c.rs:790`)
-//!
-//! - **i2c0c** (Buffer Size Register): Buffer sizes for buffer mode
-//!   - `tx_data_byte_count()`: Set TX count (`ast1060_i2c.rs:1089`)
-//!   - `rx_pool_buffer_size()`: Set RX size (`ast1060_i2c.rs:1011`)
-//!
-//! - **i2c14** (Interrupt Status Register): Read status, write-to-clear
-//!   - Reference: `ast1060_i2c.rs:849-870` (`aspeed_i2c_master_irq`)
+//! - `I2C08` holds byte-mode TX and RX data.
+//! - `I2C14` reports interrupt status and clears flags on write.
+//! - `I2C18` issues master commands.
+//! - `I2C1C` sets transfer lengths for the active buffer and DMA paths.
+//! - `I2C30` and `I2C34` hold TX/RX offsets in buffer mode or addresses in DMA mode.
 
 use super::{
     constants, controller::Ast1080I2c, dma::ArmedDma, error::I2cError, types::I2cXferMode,
@@ -66,11 +47,8 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
     /// held bus is interpreted by the hardware as a repeated-START, matching
     /// MCTP/SMBus semantics.
     ///
-    /// This works in the polling model because the CPU issues the read command
-    /// within microseconds of write completion — well within the clock-stretch
-    /// window. Requires `smbus_timeout` disabled (or set long enough) in the
-    /// bus config to prevent the hardware releasing the bus before the read
-    /// command is issued.
+    /// If SMBus timeout is enabled, the read command must be issued before
+    /// the controller times out and releases the bus.
     pub fn write_read(
         &mut self,
         addr: u8,
@@ -209,12 +187,11 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
         Ok(())
     }
 
-    /// Write in buffer mode (optimal for 2-32 bytes)
+    /// Write in buffer mode in chunks of up to 16 bytes.
     ///
     /// Uses hardware buffer for efficient multi-byte transfers.
     /// Single transaction model: START+addr on first chunk only,
     /// subsequent chunks continue the transaction without re-addressing.
-    /// Reference: `ast1060_i2c.rs` `do_i2cm_tx()` continuation logic
     fn write_buffer_mode(&mut self, addr: u8, bytes: &[u8], stop: bool) -> Result<(), I2cError> {
         let total_len = bytes.len();
         let mut offset = 0;
@@ -295,7 +272,6 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
     /// Uses hardware buffer for efficient multi-byte transfers.
     /// Single transaction model: START+addr on first chunk only,
     /// subsequent chunks continue the transaction without re-addressing.
-    /// Reference: `ast1060_i2c.rs` `do_i2cm_rx()` lines 762-810
     fn read_buffer_mode(&mut self, addr: u8, buffer: &mut [u8]) -> Result<(), I2cError> {
         let total_len = buffer.len();
         let mut offset = 0;
@@ -451,9 +427,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
     // DMA mode
     //
     // Uses system SRAM (non-cached, caller-allocated) as the I2C DMA buffer.
-    // The DMA engine can move up to 4096 bytes in a single START/STOP
-    // transaction.
-    //
+    // The driver limits each DMA chunk to 4096 bytes.
     // Register layout for DMA master TX:
     //   i2c1c: dmatx_buf_len_byte = (len-1), dmatx_buf_len_wr_enbl_for_cur_write_cmd = 1
     //   i2c30: sdramdmabuffer_base_addr = physical address of DMA buffer
@@ -461,10 +435,9 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
     //   i2c1c: dmarx_buf_len_byte = (len-1), dmarx_buf_len_wr_enbl_for_cur_write_cmd = 1
     //   i2c34: sdramdmabuffer_base_addr1 = physical address of DMA buffer
     //
-    // Reference: aspeed-rust/src/i2c/ast1060_i2c.rs aspeed_i2c_write/read DmaMode branch
     // =========================================================================
 
-    /// Write in DMA mode (up to 4096 bytes in a single transaction)
+    /// Write in DMA mode in chunks of up to 4096 bytes.
     ///
     /// The DMA buffer supplied to [`Ast1080I2c::new_with_dma`] is used as the
     /// staging area. For transfers larger than `DMA_MODE_MAX_SIZE` the data is
@@ -553,7 +526,7 @@ impl<Y: FnMut(u32)> Ast1080I2c<'_, Y> {
         Ok(())
     }
 
-    /// Read in DMA mode (up to 4096 bytes in a single transaction)
+    /// Read in DMA mode in chunks of up to 4096 bytes.
     fn read_dma_mode(&mut self, addr: u8, buffer: &mut [u8]) -> Result<(), I2cError> {
         let total_len = buffer.len();
         let mut offset = 0;

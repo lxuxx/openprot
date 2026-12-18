@@ -16,16 +16,7 @@
 //! This allows the AST1080 I2C driver to be used with any crate that accepts embedded-hal
 //! I2C traits, such as device drivers, protocols, and middleware.
 //!
-//! # Hardware Features
-//!
-//! The AST1080 I2C controller supports:
-//! - **14 independent I2C controllers**
-//! - **Buffer mode with 32-byte FIFO** for efficient transfers
-//! - **Multi-master capability** with arbitration
-//! - **Standard (100 kHz) and Fast (400 kHz) modes**
-//! - **Slave/target mode** with hardware packet mode and interrupts
-//! - **`SMBus` protocol support**
-//! - **Automatic bus recovery**
+//! Master operations use byte, buffer, or DMA mode according to the controller configuration.
 //!
 //! # Slave Mode API
 //!
@@ -37,31 +28,6 @@
 //!
 //! These methods are more ergonomic and hardware-aware than generic HAL traits,
 //! exposing AST1080-specific features like packet mode and structured interrupt events.
-//!
-//! # Integration
-//!
-//! For Hubris RTOS integration, see the `drv-ast1060-i2c-refactor` crate which
-//! wraps this driver to implement the `drv-i2c-types::I2cHardware` trait.
-//!
-//! # Example Usage
-//!
-//! ```no_run
-//! use embedded_hal::i2c::I2c;
-//! use aspeed_ddk::i2c_core::controller::Ast1080I2c;
-//! use aspeed_ddk::i2c_core::types::{I2cConfig, I2cSpeed};
-//!
-//! // Initialize I2C controller 0 at 400 kHz
-//! let config = I2cConfig::new(I2cSpeed::Fast);
-//! let mut i2c = unsafe { Ast1080I2c::new(0) };
-//! i2c.init_hardware(&config);
-//!
-//! // Use embedded-hal I2c trait methods
-//! i2c.write(0x50, &[0x10, 0x20])?;
-//! let mut buffer = [0u8; 4];
-//! i2c.read(0x51, &mut buffer)?;
-//! i2c.write_read(0x52, &[0x00], &mut buffer)?;
-//! # Ok::<(), aspeed_ddk::i2c_core::error::I2cError>(())
-//! ```
 
 use super::controller::Ast1080I2c;
 use super::error::I2cError;
@@ -114,8 +80,7 @@ impl<Y: FnMut(u32)> ErrorType for Ast1080I2c<'_, Y> {
 /// Implements the embedded-hal I2c trait for `Ast1080I2c`.
 ///
 /// Provides standard I2C master mode operations compatible with the embedded-hal ecosystem.
-/// This implementation uses the AST1080's buffer mode with a 32-byte FIFO for efficient
-/// data transfer.
+/// Operations use the controller's configured transfer mode.
 ///
 /// # Supported Operations
 ///
@@ -126,16 +91,13 @@ impl<Y: FnMut(u32)> ErrorType for Ast1080I2c<'_, Y> {
 ///
 /// # Buffer Mode Limitations
 ///
-/// The AST1080 hardware uses a 32-byte FIFO buffer. For transfers larger than 32 bytes,
-/// the driver automatically splits them into multiple hardware transactions while
-/// maintaining the logical transaction semantics.
+/// Master reads and writes use chunks of up to 16 bytes within the same
+/// bus transaction.
 ///
 /// # Example
 ///
 /// ```no_run
-/// use embedded_hal::i2c::I2c;
-/// # use aspeed_ddk::i2c_core::controller::Ast1080I2c;
-/// # let mut i2c = unsafe { Ast1080I2c::new(0) };
+/// # fn example<I: embedded_hal::i2c::I2c>(i2c: &mut I) -> Result<(), I::Error> {
 ///
 /// // Write data to slave at address 0x50
 /// i2c.write(0x50, &[0x00, 0x01, 0x02])?;
@@ -146,7 +108,8 @@ impl<Y: FnMut(u32)> ErrorType for Ast1080I2c<'_, Y> {
 ///
 /// // Combined write-read transaction
 /// i2c.write_read(0x52, &[0xA0], &mut buffer)?;
-/// # Ok::<(), aspeed_ddk::i2c_core::error::I2cError>(())
+/// # Ok(())
+/// # }
 /// ```
 impl<Y: FnMut(u32)> I2c<SevenBitAddress> for Ast1080I2c<'_, Y> {
     /// Writes data to an I2C slave device.
@@ -207,13 +170,12 @@ impl<Y: FnMut(u32)> I2c<SevenBitAddress> for Ast1080I2c<'_, Y> {
     /// # Example
     ///
     /// ```no_run
-    /// # use embedded_hal::i2c::I2c;
-    /// # use aspeed_ddk::i2c_core::controller::Ast1080I2c;
-    /// # let mut i2c = unsafe { Ast1080I2c::new(0) };
+    /// # fn example<I: embedded_hal::i2c::I2c>(i2c: &mut I) -> Result<(), I::Error> {
     /// // Read from register 0x10 at slave address 0x50
     /// let mut data = [0u8; 4];
     /// i2c.write_read(0x50, &[0x10], &mut data)?;
-    /// # Ok::<(), aspeed_ddk::i2c_core::error::I2cError>(())
+    /// # Ok(())
+    /// # }
     /// ```
     fn write_read(
         &mut self,
@@ -224,10 +186,9 @@ impl<Y: FnMut(u32)> I2c<SevenBitAddress> for Ast1080I2c<'_, Y> {
         Ast1080I2c::write_read(self, address, bytes, buffer)
     }
 
-    /// Executes a sequence of I2C operations as a single transaction.
+    /// Executes I2C operations in order using separate read or write calls.
     ///
-    /// Each operation is executed in order. The bus is held between operations
-    /// and only released after all operations complete or an error occurs.
+    /// Use `write_read` for a write followed by a repeated-start read.
     ///
     /// # Arguments
     ///
@@ -242,16 +203,16 @@ impl<Y: FnMut(u32)> I2c<SevenBitAddress> for Ast1080I2c<'_, Y> {
     /// # Example
     ///
     /// ```no_run
-    /// # use embedded_hal::i2c::{I2c, Operation};
-    /// # use aspeed_ddk::i2c_core::controller::Ast1080I2c;
-    /// # let mut i2c = unsafe { Ast1080I2c::new(0) };
+    /// # use embedded_hal::i2c::Operation;
+    /// # fn example<I: embedded_hal::i2c::I2c>(i2c: &mut I) -> Result<(), I::Error> {
     /// let mut read_buf = [0u8; 4];
     /// let mut ops = [
     ///     Operation::Write(&[0x10]),        // Write register address
     ///     Operation::Read(&mut read_buf),   // Read register value
     /// ];
     /// i2c.transaction(0x50, &mut ops)?;
-    /// # Ok::<(), aspeed_ddk::i2c_core::error::I2cError>(())
+    /// # Ok(())
+    /// # }
     /// ```
     fn transaction(
         &mut self,

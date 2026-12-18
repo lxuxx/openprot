@@ -3,7 +3,7 @@
 
 //! I2C global hardware initialization utility
 //!
-//! Configures I2C global registers (i2cglobal00c, i2cglobal010).
+//! Configures global clock control, dividers, and SRAM settings.
 //! This must be called once after SCU has been configured by the board layer.
 //!
 //! # Initialization Order
@@ -25,8 +25,8 @@
 //!
 //! ## I2CG10 - I2C Global Clock Divider Register
 //! The default is 0xC622_0904. Each base clock is APB / (divider + 1).
-//! At 50 MHz APB the four clocks are 10 MHz, 5 MHz, approximately
-//! 1.429 MHz, and approximately 251.256 kHz. Board clock setup must match.
+//! The board supplies the APB frequency. Use the same frequency when
+//! constructing the per-controller clock configuration.
 
 use ast1080_pac;
 

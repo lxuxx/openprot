@@ -11,8 +11,8 @@
 //!
 //! - Multi-master support
 //! - Master and slave (target) mode
-//! - **Buffer mode with 32-byte hardware FIFO**
-//! - **DMA mode with up to 4096-byte transfers** (requires non-cached SRAM buffer)
+//! - Buffer mode with a 64-byte internal buffer and 16-byte transfer windows
+//! - DMA mode using caller-provided non-cacheable SRAM buffers
 //! - Clock stretching and bus recovery
 //! - `SMBus` alert support
 //! - Configurable speeds: Standard (100kHz), Fast (400kHz), Fast-plus (1MHz)
@@ -40,7 +40,8 @@
 //! // The board must first enable clocks, release reset, and configure pins.
 //! unsafe { init_i2c_global() };
 //! let config = I2cConfig {
-//!     clock_config: ClockConfig::from_hardware(50_000_000),
+//!     // Use the board's actual APB frequency. This example assumes 100 MHz.
+//!     clock_config: ClockConfig::from_hardware(100_000_000),
 //!     ..I2cConfig::default()
 //! };
 //! let mmio = unsafe {
