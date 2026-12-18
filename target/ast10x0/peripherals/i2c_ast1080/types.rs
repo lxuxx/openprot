@@ -83,11 +83,11 @@ impl TryFrom<u8> for Controller {
 /// ```rust,no_run
 /// use ast10x0_peripherals::i2c_ast1080::ClockConfig;
 ///
-/// // Use default AST1080 configuration (50 MHz APB)
+/// // Use default AST1080 configuration (100 MHz APB)
 /// let clocks = ClockConfig::ast1080_default();
 ///
 /// // Or read from hardware during system init
-/// let clocks = ClockConfig::from_hardware(50_000_000);
+/// let clocks = ClockConfig::from_hardware(100_000_000);
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub struct ClockConfig {
@@ -104,10 +104,10 @@ pub struct ClockConfig {
 }
 
 impl ClockConfig {
-    /// Static clocks for a board with 50 MHz APB and the default global dividers.
+    /// Static clocks for a board with 100 MHz APB and the default global dividers.
     #[must_use]
     pub const fn ast1080_default() -> Self {
-        Self::from_dividers(50_000_000, DEFAULT_I2C_CLOCK_DIVIDERS)
+        Self::from_dividers(100_000_000, DEFAULT_I2C_CLOCK_DIVIDERS)
     }
 
     /// Decode AST1080 base clocks: APB / (divider + 1).
@@ -145,16 +145,16 @@ impl Default for ClockConfig {
 /// - Fast mode (400 kHz) - standard MCTP speed
 /// - Buffer mode - efficient for MCTP packet transfers
 /// - `SMBus` timeout enabled - required for robust MCTP operation
-/// - Static 50 MHz APB configuration; override for the actual board clocks
+/// - Static 100 MHz APB configuration; override for the actual board clocks
 #[derive(Debug, Clone, Copy)]
 pub struct I2cConfig {
-    /// Transfer mode (byte-by-byte or buffer)
+    /// Transfer mode (byte, buffer, or DMA)
     pub xfer_mode: I2cXferMode,
     /// Bus speed (Standard/Fast/FastPlus)
     pub speed: I2cSpeed,
     /// Enable multi-master support
     pub multi_master: bool,
-    /// Enable master/slave timeout counters (count 8, timeout base selector 3).
+    /// Enable master/slave timeout counters (count 1, timeout base selector 3).
     /// The resulting duration depends on the board clock configuration.
     pub smbus_timeout: bool,
     /// Enable `SMBus` alert interrupt
@@ -164,9 +164,9 @@ pub struct I2cConfig {
 }
 
 impl Default for I2cConfig {
-    /// Create default I2C configuration with static 50 MHz APB clocks
+    /// Create default I2C configuration with static 100 MHz APB clocks
     ///
-    /// The board must configure a 50 MHz APB clock and initialize I2C global
+    /// The board must configure a 100 MHz APB clock and initialize I2C global
     /// dividers before using these defaults. For other board clocks, set
     /// `clock_config` using `ClockConfig::from_hardware(apb_clock_hz)`.
     ///
@@ -210,13 +210,12 @@ impl I2cConfig {
 pub enum I2cXferMode {
     /// Byte-by-byte mode (1 byte at a time)
     ByteMode,
-    /// Buffer mode (up to 32 bytes via hardware buffer)
+    /// Buffer mode (up to 16 bytes per chunk via the internal buffer)
     BufferMode,
     /// DMA mode (up to 4096 bytes via system memory DMA)
     ///
-    /// Requires a pre-allocated, cache-coherent DMA buffer passed to
-    /// [`Ast1080I2c::new_with_dma`]. The buffer must be placed in a
-    /// non-cached memory region (e.g. `#[link_section = ".ram_nc"]`).
+    /// Requires pre-allocated buffers in SRAM configured as non-cacheable by
+    /// the board, passed to [`Ast1080I2c::new_with_dma`].
     DmaMode,
 }
 

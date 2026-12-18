@@ -6,7 +6,7 @@
 //! I2C04 contains an eight-bit divider value, not a base-clock index.
 //! The source frequency is APB / (divider + 1). Prefer the first three
 //! programmed global dividers, then search all 256 divider values.
-//! Global initialization uses 0xC622_0904; the board supplies APB frequency.
+//! The calculation uses the configured APB frequency and the live global dividers.
 //! SMBus timeout counts live in I2C74, separate from function control.
 
 use super::error::I2cError;
@@ -58,10 +58,8 @@ pub fn configure_timing(regs: &RegisterBlock, config: &I2cConfig) -> Result<(), 
     let scl_high = calculate_scl_high(divisor, scl_low);
     let scl_high_min = scl_high.saturating_sub(1);
 
-    // AST1080 uses separate master/slave counts at I2C74. Do not write
-    // these to I2C00 (function control), despite the Zephyr reference typo.
-    // Retain count 8 for the boolean timeout option; wall-clock duration
-    // must be validated against the actual board clocks.
+    // With SMBus timeout enabled, use base selector 3 and count 1 for both
+    // I2C74 counters. The duration depends on the board clocks.
     let (timeout_divisor, timeout_count) = if config.smbus_timeout {
         (3u8, 1u8)
     } else {
@@ -88,7 +86,6 @@ pub fn configure_timing(regs: &RegisterBlock, config: &I2cConfig) -> Result<(), 
             .timeoutbase()
             .bits(timeout_divisor)
     });
-    regs.i2c04().modify(|_, w| unsafe {w.bits(0xbcf022)});
 
     Ok(())
 }
