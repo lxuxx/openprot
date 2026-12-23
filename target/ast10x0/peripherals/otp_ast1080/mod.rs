@@ -4,11 +4,11 @@
 use self::common::{
     AspeedChipVersion, AspeedOtpRegion, Logger, OtpError, SessionInfo, StrapStatus,
 };
-use ast1060_pac::Secure;
+use ast1080_pac::OtpReg;
 use core::fmt::Write;
 use embedded_hal::delay::DelayNs;
 
-type SbRegBlock = ast1060_pac::secure::RegisterBlock;
+type SbRegBlock = ast1080_pac::otp_reg::RegisterBlock;
 
 pub mod common;
 
@@ -36,7 +36,7 @@ pub enum OtpSoak {
 
 pub struct OtpController<L: Logger> {
     sb: &'static SbRegBlock,
-    scu_base: *const ast1060_pac::scu::RegisterBlock,
+    scu_base: *const ast1080_pac::scu::RegisterBlock,
     locked: bool,
     pub logger: L,
 }
@@ -188,29 +188,29 @@ pub static REGION_INFO: &[RegionInfo] = &[
 impl<L: Logger> OtpController<L> {
     /// # Safety
     /// `scu_base` must point to a valid SCU register block for the lifetime of this controller.
-    pub unsafe fn new(scu_base: *const ast1060_pac::scu::RegisterBlock, logger: L) -> Self {
+    pub unsafe fn new(scu_base: *const ast1080_pac::scu::RegisterBlock, logger: L) -> Self {
         Self {
-            sb: unsafe { &*Secure::PTR },
+            sb: unsafe { &*OtpReg::PTR },
             scu_base,
             locked: false,
             logger,
         }
     }
 
-    fn scu_regs(&self) -> &ast1060_pac::scu::RegisterBlock {
+    fn scu_regs(&self) -> &ast1080_pac::scu::RegisterBlock {
         unsafe { &*self.scu_base }
     }
     pub fn chip_version(&self) -> AspeedChipVersion {
-        let revid0 = self.scu_regs().scu004().read().bits();
-        let revid1 = self.scu_regs().scu014().read().bits();
+        // let revid0 = self.scu_regs().scu004().read().bits();
+        // let revid1 = self.scu_regs().scu014().read().bits();
 
-        if revid0 == ID0_AST1060A1 && revid1 == ID1_AST1060A1 {
-            return AspeedChipVersion::Ast1060A1;
-        } else if revid0 == ID0_AST1060A2 && revid1 == ID1_AST1060A2
-            || revid0 == ID0_AST1060A2_ENG && revid1 == ID1_AST1060A2_ENG
-        {
-            return AspeedChipVersion::Ast1060A2;
-        }
+        // if revid0 == ID0_AST1060A1 && revid1 == ID1_AST1060A1 {
+        //     return AspeedChipVersion::Ast1060A1;
+        // } else if revid0 == ID0_AST1060A2 && revid1 == ID1_AST1060A2
+        //     || revid0 == ID0_AST1060A2_ENG && revid1 == ID1_AST1060A2_ENG
+        // {
+        //     return AspeedChipVersion::Ast1060A2;
+        // }
         AspeedChipVersion::Unknown
     }
     pub fn wait_complete(&self) -> bool {
