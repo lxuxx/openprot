@@ -11,6 +11,7 @@ pub mod i2c_ast1080;
 pub mod i3c;
 pub mod i3c_hci;
 pub mod otp;
+pub mod otp_ast1080;
 pub mod scu;
 pub mod sgpiom;
 pub mod smc;

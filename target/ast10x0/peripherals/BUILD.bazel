@@ -87,6 +87,8 @@ rust_library(
         "lib.rs",
         "otp/common.rs",
         "otp/mod.rs",
+        "otp_ast1080/common.rs",
+        "otp_ast1080/mod.rs",
         "scu/cache.rs",
         "scu/clock.rs",
         "scu/mod.rs",
